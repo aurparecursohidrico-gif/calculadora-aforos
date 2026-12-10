@@ -1,6 +1,6 @@
 {
-  "name": "Aforos AURPA",
-  "short_name": "Aforos AURPA",
+  "name": "App AURPA",
+  "short_name": "App AURPA",
   "description": "App de aforos, lluvias, caudales y resoluciones de la Asociación de Usuarios del Río La Paila (AURPA).",
   "lang": "es",
   "start_url": "./",

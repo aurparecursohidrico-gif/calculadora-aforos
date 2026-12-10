@@ -9,9 +9,9 @@
 <link rel="apple-touch-icon" href="iconos/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Aforos AURPA">
+<meta name="apple-mobile-web-app-title" content="App AURPA">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<title>Aforos AURPA</title>
+<title>App AURPA</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito+Sans:opsz,wght@6..12,400;6..12,600;6..12,700;6..12,800&family=JetBrains+Mono:wght@400;600&display=swap">
@@ -500,7 +500,7 @@ body{margin:0}[hidden]{display:none!important}
 <section class="scr login" id="scr-login" hidden>
   <div class="box">
     <div class="mark logo-big" role="img" aria-label="Logo de AURPA"></div>
-    <h1>Aforos AURPA</h1>
+    <h1>App AURPA</h1>
     <p class="sub">Asociación de Usuarios del Río La Paila</p>
     <form id="f-login" class="card" autocomplete="on">
       <label class="f">Usuario <input id="l-user" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
@@ -526,7 +526,7 @@ body{margin:0}[hidden]{display:none!important}
   <p class="preview" id="preview-note" hidden>Vista previa en Claude: el inicio de sesión y los datos funcionan en aurparecursohidrico-gif.github.io/calculadora-aforos</p>
   <p class="hello" id="hello">Hola</p>
   <div class="card instalar" id="instalar" hidden>
-    <div class="inst-txt"><b>Instala Aforos AURPA en este celular</b><span id="inst-desc">Queda con su ícono, abre a pantalla completa y funciona aunque no haya señal.</span></div>
+    <div class="inst-txt"><b>Instala App AURPA en este celular</b><span id="inst-desc">Queda con su ícono, abre a pantalla completa y funciona aunque no haya señal.</span></div>
     <div class="racc">
       <button class="btn primary" type="button" id="inst-btn">Instalar app</button>
       <button class="btn" type="button" id="inst-no">Ahora no</button>
@@ -794,7 +794,7 @@ body{margin:0}[hidden]{display:none!important}
     <p class="msg-err" id="cu-msg" role="alert"></p>
   </form>
   <button class="btn" type="button" id="cu-salir">Cerrar sesión</button>
-  <p class="foot autor">Aforos AURPA · Elaborado por Ing. Mariana Charry</p>
+  <p class="foot autor">App AURPA · Elaborado por Ing. Mariana Charry</p>
 </section>
 
 <div class="wrap scr" id="scr-calc" hidden>
@@ -1895,7 +1895,7 @@ body{margin:0}[hidden]{display:none!important}
     $("appbar").hidden = name === "login";
     $("ab-back").hidden = name === "inicio";
     $("ab-logo").hidden = name !== "inicio";
-    $("ab-title").innerHTML = name === "inicio" ? "<small>Asociación de Usuarios del Río La Paila</small>Aforos AURPA" : `<small>AURPA</small>${SCR[name]}`;
+    $("ab-title").innerHTML = name === "inicio" ? "<small>Asociación de Usuarios del Río La Paila</small>App AURPA" : `<small>AURPA</small>${SCR[name]}`;
     scr = name;
     if (push && location.hash.slice(1) !== name) { try { history.pushState(null, "", "#" + name); } catch (e) {} }
     window.scrollTo(0, 0);

@@ -2,7 +2,7 @@
 // - Todo se pide primero a la red, así cada cambio publicado llega de inmediato;
 //   la copia guardada solo se usa cuando no hay señal (por ejemplo, en campo).
 // - Nunca se guardan las respuestas del Drive (Apps Script) ni de otros sitios: esas siempre van a la red.
-const CACHE = "aforos-aurpa-v1";
+const CACHE = "app-aurpa-v2";
 const BASE = ["./", "./index.html", "./manifest.webmanifest", "./logo-aurpa.webp",
   "./iconos/icono-192.png", "./iconos/icono-512.png", "./iconos/apple-touch-icon.png"];
 

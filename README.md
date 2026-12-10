@@ -1,4 +1,4 @@
-# Aforos AURPA
+# App AURPA
 
 App de aforos de la Asociación de Usuarios del Río La Paila (AURPA). Elaborada por Ing. Mariana Charry.
 
