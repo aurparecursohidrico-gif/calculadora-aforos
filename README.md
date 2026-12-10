@@ -4,6 +4,8 @@ App de aforos de la Asociación de Usuarios del Río La Paila (AURPA). Elaborada
 
 **Link de la app:** https://aurparecursohidrico-gif.github.io/calculadora-aforos/
 
+**Instalar en el celular:** abrir el link en Chrome (Android) y tocar **Instalar app** en el inicio de la app (o menú ⋮ → *Instalar app*). En iPhone: Safari → Compartir → *Agregar a pantalla de inicio*. Queda con el ícono de AURPA, abre a pantalla completa, se actualiza sola con cada cambio publicado y abre aunque no haya señal (los aforos hechos sin señal se envían solos al volver la conexión).
+
 - **Inicio de sesión** con usuario y contraseña. El administrador crea las cuentas.
 - **Calculadora de aforos:** molinete (sección media, río o canal), volumétrico, flotador, vertederos y canal Parshall. Los roles Administrador y Usuario guardan cada aforo en el Drive de AURPA (con lugar, fecha y hora), por método y por sitio.
 - **Lluvias:** lluvia diaria y mensual de la cuenca, con el mapa de lluvias de cada mes.

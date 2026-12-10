@@ -1,0 +1,17 @@
+{
+  "name": "Aforos AURPA",
+  "short_name": "Aforos AURPA",
+  "description": "App de aforos, lluvias, caudales y resoluciones de la Asociación de Usuarios del Río La Paila (AURPA).",
+  "lang": "es",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f5f7f0",
+  "theme_color": "#177a34",
+  "icons": [
+    { "src": "iconos/icono-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "iconos/icono-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "iconos/icono-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

@@ -3,6 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#177a34">
+<link rel="icon" type="image/png" sizes="192x192" href="iconos/icono-192.png">
+<link rel="apple-touch-icon" href="iconos/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Aforos AURPA">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <title>Aforos AURPA</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -461,6 +469,11 @@ button.kpi { font: inherit; color: inherit; text-align: left; border: 0; cursor:
 .cd-cards small { display: block; font-size: .76rem; color: var(--ink-2); font-weight: 700; }
 .cd-cards b { font-size: 1.25rem; font-weight: 800; color: var(--ink); font-variant-numeric: tabular-nums; }
 
+/* Instalar la app */
+.instalar { border: 1.5px solid color-mix(in srgb, var(--brand) 45%, var(--line)); background: var(--brand-soft); }
+.inst-txt b { display: block; font-size: 1rem; color: var(--brand); }
+.inst-txt span { font-size: .86rem; color: var(--ink-2); }
+
 /* Lo que cada rol ve */
 body:not(.es-admin) .solo-admin { display: none !important; }
 body:not(.puede-guardar) .solo-guarda { display: none !important; }
@@ -512,6 +525,13 @@ body{margin:0}[hidden]{display:none!important}
 <section class="scr page" id="scr-inicio" hidden>
   <p class="preview" id="preview-note" hidden>Vista previa en Claude: el inicio de sesión y los datos funcionan en aurparecursohidrico-gif.github.io/calculadora-aforos</p>
   <p class="hello" id="hello">Hola</p>
+  <div class="card instalar" id="instalar" hidden>
+    <div class="inst-txt"><b>Instala Aforos AURPA en este celular</b><span id="inst-desc">Queda con su ícono, abre a pantalla completa y funciona aunque no haya señal.</span></div>
+    <div class="racc">
+      <button class="btn primary" type="button" id="inst-btn">Instalar app</button>
+      <button class="btn" type="button" id="inst-no">Ahora no</button>
+    </div>
+  </div>
   <h2 class="sec-tit no-zonaalta">Estado del aforo hoy</h2>
   <div class="kpis no-zonaalta" id="kpis"></div>
   <h2 class="sec-tit">Herramientas de análisis</h2>
@@ -3105,6 +3125,34 @@ body{margin:0}[hidden]{display:none!important}
     ls.set(SES, null); iniciales(); olvidarResoluciones();
     if (!PREVIEW) { go("login"); prepararLogin(); $("l-msg").textContent = "Tu sesión venció. Vuelve a iniciar sesión."; }
   };
+
+  // ---------- App instalable (PWA) ----------
+  // Android/Chrome: botón «Instalar app». iPhone: instrucciones (Compartir → Agregar a inicio).
+  const yaInstalada = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+  const esIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent);
+  let avisoInstalar = null;
+  function mostrarInstalar() {
+    let no = false; try { no = localStorage.getItem("instalar-no") === "1"; } catch (e) {}
+    if (PREVIEW || yaInstalada() || no) { $("instalar").hidden = true; return; }
+    if (avisoInstalar) { $("inst-btn").hidden = false; $("instalar").hidden = false; }
+    else if (esIOS) {
+      $("inst-desc").innerHTML = "En Safari toca <b>Compartir</b> (el cuadro con la flecha hacia arriba) y luego <b>Agregar a pantalla de inicio</b>.";
+      $("inst-btn").hidden = true; $("instalar").hidden = false;
+    }
+  }
+  window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); avisoInstalar = e; mostrarInstalar(); });
+  window.addEventListener("appinstalled", () => { avisoInstalar = null; $("instalar").hidden = true; });
+  $("inst-btn").addEventListener("click", async () => {
+    if (!avisoInstalar) return;
+    avisoInstalar.prompt();
+    try { await avisoInstalar.userChoice; } catch (e) {}
+    avisoInstalar = null; mostrarInstalar();
+  });
+  $("inst-no").addEventListener("click", () => { try { localStorage.setItem("instalar-no", "1"); } catch (e) {} $("instalar").hidden = true; });
+  if ("serviceWorker" in navigator && !PREVIEW && (location.protocol === "https:" || location.hostname === "localhost")) {
+    window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+  }
+  mostrarInstalar();
 
   // ---------- Arranque ----------
   iniciales();
