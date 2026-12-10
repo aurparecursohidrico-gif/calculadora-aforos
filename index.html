@@ -1049,8 +1049,8 @@ body{margin:0}[hidden]{display:none!important}
               <input id="s-hora" type="time"></label>
           </div>
         </div>
-        <label class="f no-zonaalta">Responsable <span class="unit">(opcional)</span>
-          <input id="s-resp" type="text" autocomplete="off"></label>
+        <label class="f no-zonaalta">Responsable <span class="unit">(obligatorio: quien hizo el aforo)</span>
+          <input id="s-resp" type="text" autocomplete="off" placeholder="Nombre de quien hizo el aforo" required></label>
         <button class="btn primary" id="s-save" type="button">Guardar en Drive de AURPA</button>
         <p class="hint" id="s-msg"></p>
       </div>
@@ -1781,6 +1781,11 @@ body{margin:0}[hidden]{display:none!important}
     if (!sitioActual()) {
       if (current === "sec") { setStep(1); $("c-more").open = true; $("c-sitio").focus(); msg.textContent = "Escribe el sitio de medición en «Datos del aforo»."; }
       else { msg.textContent = "Escribe el sitio de medición."; $("s-predio").focus(); }
+      return;
+    }
+    if ((sesionActual() || {}).rol !== "zonaalta" && !$("s-resp").value.trim()) {
+      msg.textContent = "Escribe el nombre del responsable del aforo antes de guardar.";
+      $("s-resp").focus(); $("s-resp").scrollIntoView({ block: "center" });
       return;
     }
     const p = buildPayload();
@@ -3095,7 +3100,6 @@ body{margin:0}[hidden]{display:none!important}
     ls.set(SES, { token: j.token, usuario: j.usuario, nombre: j.nombre, rol: j.rol, exp: j.exp });
     olvidarDatosLocales();
     iniciales();
-    if (!$("s-resp").value.trim()) $("s-resp").value = j.nombre;
     go("inicio"); cargarDatos(); cargarSitios(); flush();
     if (j.rol !== "zonaalta") refrescarLluvias();
   }
