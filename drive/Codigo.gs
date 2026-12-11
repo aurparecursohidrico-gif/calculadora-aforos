@@ -20,7 +20,8 @@
  *
  * Roles:
  *   admin    → todo: guardar aforos, subir lluvias, ubicar sitios, crear usuarios y actualizar resoluciones CVC.
- *   usuario  → guarda aforos y consulta todas las herramientas, incluidas las resoluciones CVC (no edita lo demás).
+ *   usuario  → guarda aforos, sube lluvias y mapas, ubica sitios y consulta todo, incluidas las resoluciones CVC
+ *              (no crea usuarios ni edita resoluciones).
  *   otros    → solo consulta las herramientas; NO ve las resoluciones CVC (temas legales).
  *   zonaalta → «Usuario zona alta»: solo la calculadora y la tabla de caudales con SUS PROPIOS aforos.
  *              Sus aforos se guardan aparte, en la carpeta «Aforos usuarios zona alta» (Método › Sitio › Sitio – fecha).
@@ -66,7 +67,14 @@ function doPost(e) {
       return responder(paginaResolucion(a));
     }
     if (accion === 'guardar' && ses.rol === 'otros') return responder({ ok: false, error: 'Tu usuario no puede guardar aforos en el Drive.' });
-    var SOLO_ADMIN = ['ubicar', 'usuarios', 'crearUsuario', 'estadoUsuario', 'eliminarUsuario', 'subirLluvias', 'subirMapa',
+    // Lluvias, mapas y ubicación de sitios: administradores y usuarios.
+    if (accion === 'subirLluvias' || accion === 'subirMapa' || accion === 'ubicar') {
+      if (ses.rol !== 'admin' && ses.rol !== 'usuario') return responder({ ok: false, error: 'Tu usuario no puede actualizar esta información.' });
+      if (accion === 'subirLluvias') return responder(subirLluvias(ses, a));
+      if (accion === 'subirMapa') return responder(subirMapa(ses, a));
+      return responder(guardarUbicacion(ses, a));
+    }
+    var SOLO_ADMIN = ['usuarios', 'crearUsuario', 'estadoUsuario', 'eliminarUsuario',
       'guardarResolucion', 'subirPaginaResolucion', 'recortarResolucion', 'eliminarResolucion'];
     if (SOLO_ADMIN.indexOf(accion) >= 0) {
       if (ses.rol !== 'admin') return responder({ ok: false, error: 'Solo un administrador puede hacer esto.' });
@@ -74,9 +82,6 @@ function doPost(e) {
       if (accion === 'subirPaginaResolucion') return responder(subirPaginaResolucion(a));
       if (accion === 'recortarResolucion') return responder(recortarResolucion(a));
       if (accion === 'eliminarResolucion') return responder(eliminarResolucion(a));
-      if (accion === 'subirLluvias') return responder(subirLluvias(ses, a));
-      if (accion === 'subirMapa') return responder(subirMapa(ses, a));
-      if (accion === 'ubicar') return responder(guardarUbicacion(ses, a));
       if (accion === 'usuarios') return responder({ ok: true, usuarios: listarUsuarios() });
       if (accion === 'crearUsuario') return responder(crearUsuario(a));
       if (accion === 'estadoUsuario') return responder(estadoUsuario(ses, a));
