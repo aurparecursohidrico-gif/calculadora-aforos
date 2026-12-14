@@ -709,7 +709,7 @@ body{margin:0}[hidden]{display:none!important}
     <input class="res-buscar" id="res-q" type="search" placeholder="Buscar predio o No. de resolución" aria-label="Buscar resolución" autocomplete="off">
     <div class="res-fil" id="res-fil" role="group" aria-label="Filtrar por estado"></div>
     <div class="res-fil" id="res-toma" role="group" aria-label="Filtrar por tipo de captación"></div>
-    <p class="note">Vigencia: 10 años contados desde la fecha de la resolución. «Por vencer» = le queda menos de un año.</p>
+    <p class="note">Vigencia: 10 años contados desde la fecha de la resolución (los pozos otorgados por su vida útil no vencen). «Por vencer» = le queda menos de un año.</p>
     <button class="btn ghost solo-admin" type="button" id="re-nueva">+ Agregar resolución</button>
   </div>
   <form class="card solo-admin" id="f-re" hidden novalidate>
@@ -721,9 +721,10 @@ body{margin:0}[hidden]{display:none!important}
       <label class="f">No. de resolución <span class="unit">(ej. 0780 No. 0783-045 de 2023)</span><input id="re-numero" type="text" maxlength="80" required></label>
       <label class="f">Fecha de la resolución <input id="re-fecha" type="date" required></label>
       <label class="f">Caudal asignado <span class="unit">L/s</span><input id="re-caudal" type="text" inputmode="decimal" required></label>
-      <label class="f">Tipo de captación <select id="re-toma"><option value="derivacion">Derivación</option><option value="directa">Toma directa del río</option></select></label>
+      <label class="f">Tipo de captación <select id="re-toma"><option value="derivacion">Derivación</option><option value="directa">Toma directa del río</option><option value="pozo">Pozo (aguas subterráneas)</option></select></label>
       <label class="f">Página del Resuelve <input id="re-resuelve" type="text" inputmode="numeric" required></label>
       <label class="f">Contar vigencia desde <span class="unit">(opcional)</span><input id="re-vigdesde" type="date"></label>
+      <label class="switch full"><input id="re-vidautil" type="checkbox"> No vence a los 10 años: se otorga por la vida útil del pozo</label>
       <label class="f full">Coordenadas <textarea id="re-coord" rows="2" maxlength="400"></textarea></label>
       <label class="f">Tipo de trámite <input id="re-tipo" type="text" maxlength="80" placeholder="Renovación de concesión"></label>
       <label class="f">Uso <input id="re-uso" type="text" maxlength="120" placeholder="Agrícola"></label>
@@ -2659,6 +2660,7 @@ body{margin:0}[hidden]{display:none!important}
   const EST_TXT = { vigente: "Vigente", porvencer: "Por vencer", vencida: "Vencida" };
   function sumarAnos(iso, n) { return `${+iso.slice(0, 4) + n}${iso.slice(4)}`.replace(/-02-29$/, "-02-28"); }
   function estadoRes(r) {
+    if (r.vigencia === "vidautil") return { vence: "", dias: Infinity, est: "vigente", vidaUtil: true };
     const vence = sumarAnos(r.vigenciaDesde || r.fecha, RES_ANOS);
     const dias = Math.round((Date.parse(vence) - Date.parse(nowParts().fecha)) / 864e5);
     return { vence, dias, est: dias < 0 ? "vencida" : dias <= 365 ? "porvencer" : "vigente" };
@@ -2684,7 +2686,8 @@ body{margin:0}[hidden]{display:none!important}
   }
   function htmlRes(r) {
     const e = estadoRes(r);
-    const vig = e.est === "vencida"
+    const vig = e.vidaUtil ? `Vigente mientras dure la vida útil del pozo<small>No vence a los 10 años</small>`
+      : e.est === "vencida"
       ? `Vencida desde el ${fdl(e.vence)}<small>Hace ${lapso(e.dias)}</small>`
       : `${EST_TXT[e.est]} hasta el ${fdl(e.vence)}<small>Le quedan ${lapso(e.dias)}</small>`;
     const dato = (t, v, cls = "") => v ? `<div class="${cls}"><dt>${t}</dt><dd>${v}</dd></div>` : "";
@@ -2701,7 +2704,7 @@ body{margin:0}[hidden]{display:none!important}
           ${dato("Tipo", esc(r.tipo || ""))}
           ${dato("Uso", esc(r.uso || ""))}
           ${dato("Usuario / titular", esc(r.titular || ""), "ancho")}
-          ${dato("Captación", r.toma === "directa" ? "Toma directa del río" : r.toma === "derivacion" ? "Derivación" : "", "")}
+          ${dato("Captación", r.toma === "directa" ? "Toma directa del río" : r.toma === "derivacion" ? "Derivación" : r.toma === "pozo" ? "Pozo (aguas subterráneas)" : "", "")}
           ${dato("Fuente", esc(r.fuente || ""), "ancho")}
           ${r.vigenciaDesde ? dato("Vigencia contada desde", fdl(r.vigenciaDesde), "ancho") : ""}
           ${dato("Nota", esc(r.nota || ""), "ancho")}
@@ -2734,18 +2737,18 @@ body{margin:0}[hidden]{display:none!important}
       .filter(([k]) => k === "todas" || n[k])
       .map(([k, t]) => `<button type="button" data-res-fil="${k}" aria-pressed="${resFiltro === k}">${t}<b>${n[k]}</b></button>`).join("");
     // Tipo de captación: derivación o toma directa del río
-    const nt = { todas: conEst.length, derivacion: 0, directa: 0 };
+    const nt = { todas: conEst.length, derivacion: 0, directa: 0, pozo: 0 };
     conEst.forEach((r) => { if (nt[r.toma] !== undefined) nt[r.toma]++; });
-    $("res-toma").innerHTML = (nt.derivacion || nt.directa) ? [["todas", "Todas las tomas"], ["derivacion", "Derivación"], ["directa", "Toma directa"]]
-      .map(([k, t]) => `<button type="button" data-res-toma="${k}" aria-pressed="${resToma === k}">${t}<b>${nt[k]}</b></button>`).join("") : "";
+    $("res-toma").innerHTML = (nt.derivacion || nt.directa) ? [["todas", "Todas las tomas"], ["derivacion", "Derivación"], ["directa", "Toma directa"], ["pozo", "Pozo"]]
+      .filter(([k]) => k === "todas" || nt[k]).map(([k, t]) => `<button type="button" data-res-toma="${k}" aria-pressed="${resToma === k}">${t}<b>${nt[k]}</b></button>`).join("") : "";
     const q = normRes($("res-q").value.trim());
     const ver = conEst.filter((r) => (resFiltro === "todas" || r.e.est === resFiltro) && (resToma === "todas" || r.toma === resToma) &&
       (!q || normRes([r.predio, r.titular, r.numero, (r.captacion || []).join(" ")].join(" ")).includes(q)))
       .sort((a, b) => a.predio.localeCompare(b.predio, "es"));
     const abiertos = new Set([...lista.querySelectorAll("details[open]")].map((d) => d.id));
-    const grupos = [["derivacion", "Derivación"], ["directa", "Toma directa del río"]]
+    const grupos = [["derivacion", "Derivación"], ["directa", "Toma directa del río"], ["pozo", "Pozo (aguas subterráneas)"]]
       .map(([k, t]) => ({ t, items: ver.filter((r) => r.toma === k) })).filter((g) => g.items.length);
-    const sinTipo = ver.filter((r) => r.toma !== "derivacion" && r.toma !== "directa");
+    const sinTipo = ver.filter((r) => !["derivacion", "directa", "pozo"].includes(r.toma));
     const noReg = resFiltro === "todas" && resToma === "todas" ? tomasNoReg.filter((x) => !q || normRes(x.predio).includes(q)) : [];
     lista.innerHTML = (!ver.length && !noReg.length) ? `<div class="card"><p class="empty">Ninguna resolución coincide con la búsqueda.</p></div>`
       : grupos.map((g) => `<h2 class="sec-tit">${g.t} · ${g.items.length}</h2>` + g.items.map(htmlRes).join("")).join("") + sinTipo.map(htmlRes).join("") +
@@ -2918,6 +2921,7 @@ body{margin:0}[hidden]{display:none!important}
         toma: r.toma || "derivacion", resuelve: r.resuelve, vigdesde: r.vigenciaDesde, tipo: r.tipo, uso: r.uso, fuente: r.fuente,
         cap: (r.captacion || []).join(", "), nota: r.nota, coord: coordsDe(r) };
       Object.keys(v).forEach((k) => { if (v[k] !== undefined && v[k] !== null) $("re-" + k).value = v[k]; });
+      $("re-vidautil").checked = r.vigencia === "vidautil";
     }
     capsDelMapa();
     f.scrollIntoView({ block: "start" }); $("re-predio").focus();
@@ -2957,7 +2961,7 @@ body{margin:0}[hidden]{display:none!important}
     if (!r && resCache && resCache.lista.some((x) => x.id === id)) id = (id + "-" + Date.now().toString(36)).slice(0, 60);
     const coord = val("coord");
     const res = { id, predio: val("predio"), titular: val("titular"), numero: val("numero"), fecha: val("fecha"), caudal,
-      toma: $("re-toma").value, resuelve, vigenciaDesde: val("vigdesde"), tipo: val("tipo"), uso: val("uso"), fuente: val("fuente"),
+      toma: $("re-toma").value, resuelve, vigenciaDesde: val("vigdesde"), vigencia: $("re-vidautil").checked ? "vidautil" : "", tipo: val("tipo"), uso: val("uso"), fuente: val("fuente"),
       nota: val("nota"), captacion: val("cap").split(",").map((s) => s.trim()).filter(Boolean),
       paginas: r ? r.paginas : 0, prop: r ? r.prop : [] };
     // Si las coordenadas no se tocaron se conservan los puntos (con latitud y longitud); si cambiaron, queda el texto.

@@ -611,11 +611,12 @@ function guardarResolucion(ses, a) {
     id: String(r.id || ''), predio: txt(r.predio, 120), titular: txt(r.titular, 160), numero: txt(r.numero, 80),
     fecha: String(r.fecha || ''), tipo: txt(r.tipo, 80), uso: txt(r.uso, 120), fuente: txt(r.fuente, 120),
     caudal: Number(r.caudal), resuelve: Math.floor(Number(r.resuelve)), paginas: Math.floor(Number(r.paginas)),
-    toma: r.toma === 'directa' ? 'directa' : 'derivacion', coordTxt: txt(r.coordTxt, 400), nota: txt(r.nota, 600),
+    toma: (r.toma === 'directa' || r.toma === 'pozo') ? r.toma : 'derivacion', coordTxt: txt(r.coordTxt, 400), nota: txt(r.nota, 600),
     captacion: (r.captacion || []).map(function (c) { return txt(c, 80); }).filter(String).slice(0, 10),
     prop: (r.prop || []).map(Number).filter(function (x) { return x > 0.2 && x < 5; }).slice(0, 999)
   };
   if (/^\d{4}-\d{2}-\d{2}$/.test(String(r.vigenciaDesde || ''))) out.vigenciaDesde = String(r.vigenciaDesde);
+  if (r.vigencia === 'vidautil') out.vigencia = 'vidautil';   // pozos otorgados por su vida útil: no vencen a los 10 años
   if (r.puntos && r.puntos.length) out.puntos = r.puntos.slice(0, 10).map(function (p) {
     return { lat: Number(p.lat), lon: Number(p.lon), txt: txt(p.txt, 300), q: p.q === undefined ? undefined : Number(p.q), nombre: p.nombre ? txt(p.nombre, 60) : undefined };
   });
