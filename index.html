@@ -423,6 +423,12 @@ button.kpi { font: inherit; color: inherit; text-align: left; border: 0; cursor:
 .rdatos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; margin: 0; }
 .rdatos div { min-width: 0; }
 .rdatos .ancho { grid-column: 1 / -1; }
+.dir-tot { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: .86rem; color: var(--ink-2); margin: 10px 0 4px; }
+.dir-tot b { color: var(--ink); }
+.dir-con { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.dir-con li { display: flex; flex-direction: column; padding: 8px 10px; border-radius: 10px; background: var(--brand-soft); }
+.dir-con li b { font-size: .92rem; }
+.dir-con a { font-size: .86rem; color: var(--brand); word-break: break-all; }
 .rdatos dt { font-size: .72rem; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
 .rdatos dd { margin: 2px 0 0; font-weight: 600; overflow-wrap: anywhere; }
 .rdatos .q dd { font-size: 1.35rem; font-weight: 800; color: var(--brand); font-variant-numeric: tabular-nums; }
@@ -564,6 +570,10 @@ body{margin:0}[hidden]{display:none!important}
     <button class="tile solo-legal no-zonaalta" type="button" data-go-scr="res">
       <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 11h6M9 14h6M9 17h3"/><circle cx="16.5" cy="17.5" r="2.5"/></svg></span>
       <b>Resoluciones CVC</b><span>Concesiones: vigencia, caudal y documento</span>
+    </button>
+    <button class="tile solo-legal no-zonaalta" type="button" data-go-scr="dir">
+      <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="15" height="18" rx="2"/><circle cx="11.5" cy="10" r="2.6"/><path d="M7.5 17a4 4 0 0 1 8 0M2.5 8h3M2.5 13h3"/></svg></span>
+      <b>Información usuarios de la zona plana</b><span>Propietarios, predios, caudal y contactos</span>
     </button>
     <button class="tile" type="button" data-go-scr="usuarios" id="tile-usuarios" hidden>
       <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="9" cy="8" r="3.5"/><path d="M3 20a6 6 0 0 1 12 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3 6"/></svg></span>
@@ -760,6 +770,25 @@ body{margin:0}[hidden]{display:none!important}
     <button class="btn" id="vs-zoom" type="button" aria-label="Acercar o alejar">100%</button>
   </div>
 </div>
+
+<!-- ================= DIRECTORIO ZONA PLANA (administradores y usuarios) ================= -->
+<section class="scr page" id="scr-dir" hidden>
+  <div class="card">
+    <input class="res-buscar" id="dir-q" type="search" placeholder="Buscar propietario, predio, contacto o correo" aria-label="Buscar en el directorio" autocomplete="off">
+    <div class="dir-tot" id="dir-tot"></div>
+    <div class="racc"><button class="btn" type="button" id="dir-copiar">Copiar correos de la lista</button></div>
+    <p class="note" id="dir-note">Información privada de AURPA: solo la ven administradores y usuarios.</p>
+  </div>
+  <div id="dir-list"></div>
+  <form class="card solo-admin" id="f-dir" novalidate>
+    <h2>Actualizar directorio</h2>
+    <p class="note">Solo administradores. Sube el Excel «Directorio de Usuarios Zona Plana AURPA» (columnas Propietario / Razón social, Nombre del predio, Caudal concesionado, Nombre y Correo electrónico). Reemplaza el directorio que había.</p>
+    <label class="f full">Excel del directorio (.xlsx) <input id="dir-xls" type="file" accept=".xlsx,.xls"></label>
+    <div class="warn" id="dir-prev" hidden></div>
+    <button class="btn primary" id="dir-btn" type="submit">Guardar en el Drive</button>
+    <p class="msg-err" id="dir-msg" role="alert"></p>
+  </form>
+</section>
 
 <!-- ================= USUARIOS (administrador) ================= -->
 <section class="scr page" id="scr-usuarios" hidden>
@@ -1868,7 +1897,7 @@ body{margin:0}[hidden]{display:none!important}
   // =====================================================================
   const PREVIEW = /claude/i.test(location.hostname);   // dentro de Claude no hay acceso al Drive
   const SCR = { login: "Iniciar sesión", inicio: "Inicio", calc: "Calculadora de aforos", lluvia: "Lluvias", lq: "Lluvias vs caudales",
-    tabla: "Tabla de caudales", mapa: "Mapa", canal: "Canal Derivación 2", res: "Resoluciones CVC", usuarios: "Usuarios", cuenta: "Mi cuenta" };
+    tabla: "Tabla de caudales", mapa: "Mapa", canal: "Canal Derivación 2", res: "Resoluciones CVC", dir: "Usuarios zona plana", usuarios: "Usuarios", cuenta: "Mi cuenta" };
   const MES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
   const MESL = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
   const fd = (iso) => `${+iso.slice(8, 10)} ${MES[+iso.slice(5, 7) - 1]}`;
@@ -1892,7 +1921,7 @@ body{margin:0}[hidden]{display:none!important}
     if (!PREVIEW && !ses) name = "login";
     if (name === "login" && (ses || PREVIEW)) name = "inicio";
     if (name === "usuarios" && !(ses && ses.rol === "admin")) name = "inicio";
-    if (name === "res" && ses && ses.rol === "otros") name = "inicio";
+    if ((name === "res" || name === "dir") && ses && ses.rol === "otros") name = "inicio";
     if (ses && ses.rol === "zonaalta" && !["inicio", "calc", "tabla", "cuenta", "login"].includes(name)) name = "inicio";
     clasesRol();
     if (!$("visor").hidden) cerrarVisor(false);
@@ -2781,6 +2810,117 @@ body{margin:0}[hidden]{display:none!important}
     }
   };
   $("res-q").addEventListener("input", () => pintarResoluciones());
+
+  // ---------- Información usuarios de la zona plana (administradores y usuarios) ----------
+  // Datos privados: viven en el Drive de AURPA y solo se piden con sesión; no se guardan en el dispositivo.
+  let dirCache = null, dirVer = [];
+  const correosDe = (t) => String(t || "").split(/[\s,;]+/).map((x) => x.trim()).filter((x) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x));
+  function pintarDirectorio() {
+    const D = dirCache, lista = $("dir-list");
+    if (!D) return;
+    if (!D.usuarios.length) {
+      lista.innerHTML = `<div class="card"><p class="empty">Aún no se ha cargado el directorio.${document.body.classList.contains("es-admin") ? " Súbelo abajo con el Excel." : " Un administrador debe subirlo."}</p></div>`;
+      $("dir-tot").innerHTML = ""; dirVer = []; return;
+    }
+    const q = normRes($("dir-q").value.trim());
+    dirVer = D.usuarios.filter((u) => !q || normRes([u.propietario, u.predio, ...u.contactos.map((c) => c.nombre + " " + c.correos.join(" "))].join(" ")).includes(q));
+    const nCon = dirVer.reduce((s, u) => s + u.contactos.length, 0), qTot = dirVer.reduce((s, u) => s + (+u.caudal || 0), 0);
+    $("dir-tot").innerHTML = `<span><b>${dirVer.length}</b> usuario(s)</span><span><b>${nCon}</b> contacto(s)</span><span>Caudal concesionado: <b>${fmt(qTot, 1)} L/s</b></span>`;
+    const abiertos = new Set([...lista.querySelectorAll("details[open]")].map((d) => d.dataset.i));
+    lista.innerHTML = !dirVer.length ? `<div class="card"><p class="empty">Nada coincide con la búsqueda.</p></div>` : dirVer.map((u) => {
+      const i = D.usuarios.indexOf(u);
+      return `<details class="rcard" data-i="${i}"${abiertos.has(String(i)) ? " open" : ""}>
+      <summary><div class="txt"><b>${esc(u.predio || u.propietario)}</b><span>${esc(u.propietario || "")}</span></div>${u.caudal !== null && u.caudal !== "" ? `<span class="rest">${fmt(+u.caudal, 1)} L/s</span>` : ""}</summary>
+      <div class="rbody">
+        <dl class="rdatos">
+          <div class="ancho"><dt>Propietario / razón social</dt><dd>${esc(u.propietario || "—")}</dd></div>
+          <div class="ancho"><dt>Predio</dt><dd>${esc(u.predio || "—")}</dd></div>
+          <div><dt>Caudal concesionado</dt><dd>${u.caudal !== null && u.caudal !== "" ? fmt(+u.caudal, 2) + " L/s" : "—"}</dd></div>
+          <div><dt>Contactos</dt><dd>${u.contactos.length}</dd></div>
+        </dl>
+        <ul class="dir-con">${u.contactos.map((c) => `<li><b>${esc(c.nombre || "—")}</b>${c.correos.map((m) => `<a href="mailto:${esc(m)}">${esc(m)}</a>`).join("")}</li>`).join("")}</ul>
+      </div></details>`;
+    }).join("");
+    const extra = [D.version, D.actualizadoExcel ? "Actualizado el " + D.actualizadoExcel : "", D.subido ? "Subido a la app: " + D.subido : ""].filter(Boolean).join(" · ");
+    $("dir-note").textContent = "Información privada de AURPA: solo la ven administradores y usuarios." + (extra ? " " + extra + "." : "");
+  }
+  onShow.dir = async () => {
+    if (PREVIEW) { $("dir-list").innerHTML = `<div class="card"><p class="empty">El directorio se ve con sesión iniciada en el link de la app (GitHub).</p></div>`; return; }
+    if (!dirCache) $("dir-list").innerHTML = `<div class="card"><p class="empty">Cargando el directorio del Drive…</p></div>`;
+    try {
+      const j = await api("directorio");
+      if (!j || !j.ok) throw new Error((j && j.error) || "No se pudo leer el directorio.");
+      dirCache = { usuarios: (j.usuarios || []).map((u) => Object.assign({ contactos: [] }, u, { contactos: (u.contactos || []).map((c) => ({ nombre: c.nombre || "", correos: c.correos || correosDe(c.correo) })) })),
+        version: j.version || "", actualizadoExcel: j.actualizadoExcel || "", subido: j.subido || "" };
+    } catch (e) {
+      if (!dirCache) { $("dir-list").innerHTML = `<div class="card"><p class="empty">${esc(navigator.onLine ? e.message : "Sin conexión: el directorio se consulta en línea.")}</p></div>`; return; }
+    }
+    pintarDirectorio();
+  };
+  $("dir-q").addEventListener("input", () => pintarDirectorio());
+  $("dir-copiar").addEventListener("click", async () => {
+    const todos = [...new Set(dirVer.flatMap((u) => u.contactos.flatMap((c) => c.correos)))];
+    if (!todos.length) return;
+    try { await navigator.clipboard.writeText(todos.join("; ")); $("dir-copiar").textContent = `Copiados ${todos.length} correos`; }
+    catch (e) { prompt("Copia los correos:", todos.join("; ")); }
+    setTimeout(() => ($("dir-copiar").textContent = "Copiar correos de la lista"), 2500);
+  });
+  // Lee el Excel del directorio: una fila por contacto; propietario, predio y caudal van en celdas combinadas.
+  let dirNuevo = null;
+  async function leerDirectorioExcel(file) {
+    await cargarScript(XLSX_JS);
+    const wb = XLSX.read(await file.arrayBuffer(), { type: "array" });
+    const txt = (v) => String(v == null ? "" : v).replace(/\s+/g, " ").trim();
+    for (const nombre of wb.SheetNames) {
+      const filas = XLSX.utils.sheet_to_json(wb.Sheets[nombre], { header: 1, raw: true, defval: null });
+      const hr = filas.findIndex((f) => (f || []).some((c) => /propietario/i.test(txt(c))));
+      if (hr < 0) continue;
+      const col = (re) => filas[hr].findIndex((c) => re.test(txt(c)));
+      const cP = col(/propietario|raz[oó]n social/i), cPr = col(/predio/i), cQ = col(/caudal/i), cN = col(/^nombre$|contacto/i), cC = col(/correo|e-?mail/i);
+      if (cP < 0 || cPr < 0 || cC < 0) throw new Error("La hoja no tiene las columnas Propietario, Nombre del predio y Correo electrónico.");
+      let version = "", actualizado = "";
+      filas.slice(0, hr).forEach((f) => (f || []).forEach((c) => { const t = txt(c); if (/^V\b.*\d{4}$/.test(t)) version = t; }));
+      const usuarios = []; let u = null;
+      for (const f of filas.slice(hr + 1)) {
+        if (!f) continue;
+        const prop = txt(f[cP]), pre = txt(f[cPr]), nom = cN >= 0 ? txt(f[cN]) : "", cor = String(f[cC] == null ? "" : f[cC]);
+        const m = (prop + " " + pre).match(/Actualizado el ([^·]+?)(?:\s*·|$)/i); if (m) actualizado = m[1].trim();
+        if (!nom && !correosDe(cor).length) continue;   // filas de totales o notas
+        if (prop || pre) {
+          const q = cQ >= 0 ? f[cQ] : null;
+          u = { propietario: prop, predio: pre, caudal: q === null || q === "" ? null : num(String(q)), contactos: [] };
+          usuarios.push(u);
+        }
+        if (u) u.contactos.push({ nombre: nom === "—" ? "" : nom, correos: correosDe(cor) });
+      }
+      if (!usuarios.length) throw new Error("No encontré usuarios debajo del encabezado.");
+      return { usuarios, version, actualizadoExcel: actualizado };
+    }
+    throw new Error("No encontré el encabezado «Propietario / Razón social» en el Excel.");
+  }
+  $("dir-xls").addEventListener("change", async () => {
+    const f = $("dir-xls").files[0], prev = $("dir-prev"); dirNuevo = null; prev.hidden = true; $("dir-msg").textContent = "";
+    if (!f) return;
+    try {
+      dirNuevo = await leerDirectorioExcel(f);
+      const nc = dirNuevo.usuarios.reduce((s, u) => s + u.contactos.length, 0);
+      prev.textContent = `Leído: ${dirNuevo.usuarios.length} usuarios y ${nc} contactos${dirNuevo.version ? " (" + dirNuevo.version + ")" : ""}. Toca «Guardar en el Drive».`; prev.hidden = false;
+    } catch (e) { $("dir-msg").className = "msg-err"; $("dir-msg").textContent = e.message; }
+  });
+  $("f-dir").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const btn = $("dir-btn"), msg = $("dir-msg"); msg.className = "msg-err"; msg.textContent = "";
+    if (!dirNuevo) { msg.textContent = "Elige el Excel del directorio."; return; }
+    btn.disabled = true; btn.textContent = "Guardando…";
+    try {
+      const j = await api("subirDirectorio", dirNuevo);
+      if (!j.ok) throw new Error(j.error);
+      msg.className = "msg-ok"; msg.textContent = `Directorio guardado en el Drive: ${j.usuarios} usuarios.`;
+      $("f-dir").reset(); $("dir-prev").hidden = true; dirNuevo = null; dirCache = null;
+      await onShow.dir();
+    } catch (err) { msg.textContent = "No se guardó: " + (err.message || "sin conexión."); }
+    finally { btn.disabled = false; btn.textContent = "Guardar en el Drive"; }
+  });
   $("res-fil").addEventListener("click", (e) => { const b = e.target.closest("[data-res-fil]"); if (b) { resFiltro = b.dataset.resFil; pintarResoluciones(); } });
   $("res-toma").addEventListener("click", (e) => { const b = e.target.closest("[data-res-toma]"); if (b) { resToma = b.dataset.resToma; pintarResoluciones(); } });
   document.addEventListener("click", (e) => {
@@ -3090,7 +3230,7 @@ body{margin:0}[hidden]{display:none!important}
   });
   $("cu-salir").addEventListener("click", () => { ls.set(SES, null); olvidarResoluciones(); olvidarDatosLocales(); go("login"); prepararLogin(); });
   // Datos descargados (caudales y lista de sitios) de la sesión anterior: no deben quedar a la vista de otra persona.
-  function olvidarDatosLocales() { datos = null; ls.set(DKEY, null); sitios = []; ls.set(SKEY, []); mergeSitios(sitiosBase()); syncPickers(); }
+  function olvidarDatosLocales() { dirCache = null; dirVer = []; datos = null; ls.set(DKEY, null); sitios = []; ls.set(SKEY, []); mergeSitios(sitiosBase()); syncPickers(); }
 
   // ---------- Inicio de sesión ----------
   async function prepararLogin() {

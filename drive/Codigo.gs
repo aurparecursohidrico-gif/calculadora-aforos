@@ -22,7 +22,7 @@
  *   admin    → todo: guardar aforos, subir lluvias, ubicar sitios, crear usuarios y actualizar resoluciones CVC.
  *   usuario  → guarda aforos, sube lluvias y mapas, ubica sitios y consulta todo, incluidas las resoluciones CVC
  *              (no crea usuarios ni edita resoluciones).
- *   otros    → solo consulta las herramientas; NO ve las resoluciones CVC (temas legales).
+ *   otros    → solo consulta las herramientas; NO ve las resoluciones CVC (temas legales) ni el directorio de usuarios.
  *   zonaalta → «Usuario zona alta»: solo la calculadora y la tabla de caudales con SUS PROPIOS aforos.
  *              Sus aforos se guardan aparte, en la carpeta «Aforos usuarios zona alta» (Método › Sitio › Sitio – fecha).
  *
@@ -65,6 +65,13 @@ function doPost(e) {
       if (ses.rol === 'otros') return responder({ ok: false, error: 'Tu usuario no tiene acceso a las resoluciones CVC.' });
       if (accion === 'resoluciones') return responder(leerResoluciones());
       return responder(paginaResolucion(a));
+    }
+    // Directorio de usuarios de la zona plana: datos de contacto privados, solo administradores y usuarios.
+    if (accion === 'directorio' || accion === 'subirDirectorio') {
+      if (ses.rol !== 'admin' && ses.rol !== 'usuario') return responder({ ok: false, error: 'Tu usuario no tiene acceso al directorio de usuarios.' });
+      if (accion === 'directorio') return responder(leerDirectorio());
+      if (ses.rol !== 'admin') return responder({ ok: false, error: 'Solo un administrador puede actualizar el directorio.' });
+      return responder(subirDirectorio(ses, a));
     }
     if (accion === 'guardar' && ses.rol === 'otros') return responder({ ok: false, error: 'Tu usuario no puede guardar aforos en el Drive.' });
     // Lluvias, mapas y ubicación de sitios: administradores y usuarios.
@@ -605,6 +612,44 @@ function escribirResoluciones(lista) {
     while (it.hasNext()) { var g = it.next(); if (g.getId() !== f.getId() && !g.isTrashed()) g.setTrashed(true); }
   } else c.createFile('resoluciones.json', txt, 'application/json');
 }
+// ---------------------------------------------------------------------------
+// DIRECTORIO DE USUARIOS DE LA ZONA PLANA (propietarios, predios, caudal y contactos)
+// Un JSON privado en la carpeta raíz; la app lo arma desde el Excel «Directorio de Usuarios Zona Plana AURPA».
+var ARCHIVO_DIR = 'Directorio usuarios zona plana (app).json';
+function archivoDirectorio() {
+  var it = carpetaRaiz().getFilesByName(ARCHIVO_DIR), mejor = null;
+  while (it.hasNext()) { var f = it.next(); if (!f.isTrashed() && (!mejor || f.getLastUpdated() > mejor.getLastUpdated())) mejor = f; }
+  return mejor;
+}
+function leerDirectorio() {
+  var f = archivoDirectorio();
+  if (!f) return { ok: true, usuarios: [], falta: true };
+  var j = JSON.parse(f.getBlob().getDataAsString('UTF-8'));
+  return { ok: true, usuarios: j.usuarios || [], version: j.version || '', actualizadoExcel: j.actualizadoExcel || '', subido: j.subido || '' };
+}
+function subirDirectorio(ses, a) {
+  var txt = function (v, n) { return limpiar(v, n); };
+  var us = (a.usuarios || []).slice(0, 300).map(function (u) {
+    var q = u.caudal === null || u.caudal === '' || u.caudal === undefined ? null : Number(u.caudal);
+    return {
+      propietario: txt(u.propietario, 400), predio: txt(u.predio, 200), caudal: isFinite(q) ? q : null,
+      contactos: (u.contactos || []).slice(0, 40).map(function (c) {
+        return { nombre: txt(c.nombre, 120), correos: (c.correos || []).slice(0, 5).map(function (m) { return txt(m, 200); })
+          .filter(function (m) { return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(m); }) };
+      })
+    };
+  }).filter(function (u) { return u.propietario || u.predio; });
+  if (!us.length) return { ok: false, error: 'El archivo no trae usuarios.' };
+  var j = { version: txt(a.version, 80), actualizadoExcel: txt(a.actualizadoExcel, 80),
+    subido: Utilities.formatDate(new Date(), 'America/Bogota', 'dd/MM/yyyy') + ' por ' + ses.nombre, usuarios: us };
+  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    var f = archivoDirectorio(), t = JSON.stringify(j);
+    if (f) f.setContent(t); else carpetaRaiz().createFile(ARCHIVO_DIR, t, 'application/json');
+  } finally { lock.releaseLock(); }
+  return { ok: true, usuarios: us.length };
+}
+
 function guardarResolucion(ses, a) {
   var r = a.res || {}, txt = function (v, n) { return limpiar(v, n || 200); };
   var out = {
