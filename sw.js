@@ -18,7 +18,8 @@ self.addEventListener("fetch", (e) => {
   if (req.method !== "GET" || url.origin !== self.location.origin) return;   // Drive, mapas base y librerías: directo a la red
   const pagina = req.mode === "navigate" || url.pathname.endsWith("/") || url.pathname.endsWith("/index.html");
   const clave = pagina ? "./index.html" : url.pathname;   // sin «?v=…»: una sola copia por archivo
-  e.respondWith(fetch(req).then((r) => {
+  // no-cache: siempre pregunta a GitHub si hay versión nueva (si no, el navegador puede mostrar la anterior hasta 10 minutos)
+  e.respondWith(fetch(req, { cache: "no-cache" }).then((r) => {
     if (r.ok) { const copia = r.clone(); caches.open(CACHE).then((c) => c.put(clave, copia)); }
     return r;
   }).catch(() => caches.match(clave).then((enCache) => enCache || caches.match("./index.html"))));

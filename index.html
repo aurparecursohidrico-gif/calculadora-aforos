@@ -572,10 +572,6 @@ body{margin:0}[hidden]{display:none!important}
       <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M7 15a4 4 0 0 1 .5-8 5 5 0 0 1 9.6 1.5A3.5 3.5 0 0 1 17 15H7z"/><path d="M8 18l-1 2M12 18l-1 2M16 18l-1 2"/></svg></span>
       <b>Lluvias</b><span>Lluvia diaria y mensual de la cuenca</span>
     </button>
-    <button class="tile no-zonaalta" type="button" data-go-scr="lq">
-      <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 20h16M6 17V12M10 17V9M14 17v-4"/><path d="M4 9l5-4 5 3 6-5"/></svg></span>
-      <b>Lluvias vs caudales</b><span>Compara la lluvia con el Q aforado</span>
-    </button>
     <button class="tile" type="button" data-go-scr="tabla">
       <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 10h16M4 15h16M10 10v10"/></svg></span>
       <b>Tabla de caudales</b><span>Fecha y Q por método y sitio</span>
@@ -643,20 +639,6 @@ body{margin:0}[hidden]{display:none!important}
     <button class="btn primary" id="ll-up-btn" type="submit">Guardar en el Drive</button>
     <p class="msg-err" id="ll-up-msg" role="alert"></p>
   </form>
-</section>
-
-<!-- ================= LLUVIAS VS CAUDALES ================= -->
-<section class="scr page" id="scr-lq" hidden>
-  <div class="card">
-    <h2>Lluvias vs caudales</h2>
-    <div class="filters">
-      <label class="f">Método <select id="lq-metodo"></select></label>
-      <label class="f">Sitio <select id="lq-sitio"></select></label>
-    </div>
-    <div class="seg-mini" id="lq-rango"><button type="button" data-v="aforos" aria-pressed="true">Periodo de los aforos</button><button type="button" data-v="todo" aria-pressed="false">Todo el año</button></div>
-    <div class="chart-box"><canvas id="lq-chart" aria-label="Lluvia diaria y caudal aforado"></canvas></div>
-    <p class="note" id="lq-note"></p>
-  </div>
 </section>
 
 <!-- ================= TABLA DE CAUDALES ================= -->
@@ -1985,7 +1967,7 @@ body{margin:0}[hidden]{display:none!important}
   // APP DE AFOROS AURPA: pantallas, inicio de sesión, lluvias, caudales y mapa
   // =====================================================================
   const PREVIEW = /claude/i.test(location.hostname);   // dentro de Claude no hay acceso al Drive
-  const SCR = { login: "Iniciar sesión", inicio: "Inicio", calc: "Calculadora de aforos", lluvia: "Lluvias", lq: "Lluvias vs caudales",
+  const SCR = { login: "Iniciar sesión", inicio: "Inicio", calc: "Calculadora de aforos", lluvia: "Lluvias",
     tabla: "Tabla de caudales", mapa: "Mapa", canal: "Canal Derivación 2", res: "Resoluciones CVC", dir: "Usuarios zona plana", usuarios: "Usuarios", cuenta: "Mi cuenta" };
   const MES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
   const MESL = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
@@ -2098,9 +2080,9 @@ body{margin:0}[hidden]{display:none!important}
     return lluviasCache;
   }
   // Al abrir la app o iniciar sesión: trae las lluvias del Drive y actualiza la pantalla que esté abierta
-  // (inicio, lluvias o lluvias vs caudales), así un mes recién subido se ve en todas.
+  // (inicio o lluvias), así un mes recién subido se ve en todas.
   function refrescarLluvias() {
-    lluvias(true).then(() => { if (["inicio", "lluvia", "lq"].includes(scr) && onShow[scr]) onShow[scr](); });
+    lluvias(true).then(() => { if (["inicio", "lluvia"].includes(scr) && onShow[scr]) onShow[scr](); });
   }
   // Mapa de un mes: si se subió al Drive se pide al Drive; si no, el del repositorio.
   const mapasDrive = {};
@@ -2117,11 +2099,6 @@ body{margin:0}[hidden]{display:none!important}
   }
   const metodosConDatos = () => Object.keys((datos && datos.aforos) || {}).filter((m) => datos.aforos[m].length);
   const todosLosAforos = () => metodosConDatos().flatMap((m) => datos.aforos[m].map((a) => Object.assign({ m }, a)));
-  function sitiosDe(metodo) {
-    const c = {};
-    ((datos && datos.aforos[metodo]) || []).forEach((a) => (c[a.s] = (c[a.s] || 0) + 1));
-    return Object.keys(c).sort((a, b) => a.localeCompare(b, "es")).map((s) => ({ s, n: c[s] }));
-  }
   function llenarSelect(sel, opciones, valor) {
     sel.innerHTML = opciones.map((o) => `<option value="${esc(o.v)}">${esc(o.t)}</option>`).join("");
     if (opciones.some((o) => o.v === valor)) sel.value = valor;
@@ -2554,58 +2531,6 @@ body{margin:0}[hidden]{display:none!important}
       msg.textContent = (hecho.length ? `Se guardó: ${hecho.join(" y ")}. ` : "") + "No se guardó lo demás: " + (err.message || "sin conexión.");
     } finally { btn.disabled = false; btn.textContent = "Guardar en el Drive"; }
   });
-
-  // ---------- Lluvias vs caudales ----------
-  let lqChart = null, lqRango = "aforos";
-  $("lq-rango").addEventListener("click", (e) => {
-    const b = e.target.closest("button"); if (!b) return;
-    lqRango = b.dataset.v;
-    $("lq-rango").querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", x === b ? "true" : "false"));
-    onShow.lq();
-  });
-  $("lq-metodo").addEventListener("change", () => { $("lq-sitio").dataset.v = ""; onShow.lq(); });
-  $("lq-sitio").addEventListener("change", () => { $("lq-sitio").dataset.v = $("lq-sitio").value; onShow.lq(); });
-  onShow.lq = async () => {
-    if (!datos) { $("lq-note").textContent = sinDatosMsg(); cargarDatos(); return; }
-    const ms = metodosConDatos();
-    if (!ms.length) { $("lq-note").textContent = "Todavía no hay aforos guardados."; return; }
-    llenarSelect($("lq-metodo"), ms.map((m) => ({ v: m, t: m })), $("lq-metodo").value || (ms.includes("Molinete") ? "Molinete" : ms[0]));
-    const met = $("lq-metodo").value, sitios = sitiosDe(met);
-    const pref = $("lq-sitio").dataset.v || sitios.slice().sort((a, b) => b.n - a.n)[0].s;
-    llenarSelect($("lq-sitio"), sitios.map((x) => ({ v: x.s, t: `${x.s} (${x.n})` })), pref);
-    const sitio = $("lq-sitio").value;
-    const L = await lluvias();
-    try { await cargarScript(CHART_JS); } catch (e) { $("lq-note").textContent = e.message; return; }
-    const af = datos.aforos[met].filter((a) => a.s === sitio && a.g !== false);   // solo administradores y usuarios autorizados
-    const qDia = {};
-    af.forEach((a) => { (qDia[a.f] = qDia[a.f] || []).push(a.q); });
-    const rain = {}; ((L && L.dias) || []).forEach((d) => (rain[d.f] = d.mm));
-    const fq = Object.keys(qDia).sort();
-    const fechas = (lqRango === "todo" || !fq.length ? fq.concat(Object.keys(rain)) : fq).sort();
-    if (!fechas.length) return;
-    const sumar = (iso, n) => { const d = new Date(iso + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
-    const desde = lqRango === "todo" ? fechas[0] : sumar(fechas[0], -10), hasta = lqRango === "todo" ? fechas[fechas.length - 1] : sumar(fechas[fechas.length - 1], 3);
-    const dias = [];
-    for (let d = desde; d <= hasta; d = sumar(d, 1)) dias.push(d);
-    const ink = cssVar("--muted"), grid = cssVar("--line");
-    if (lqChart) lqChart.destroy();
-    lqChart = new Chart($("lq-chart"), {
-      data: { labels: dias.map(fd), datasets: [
-        { type: "line", label: `Caudal ${sitio} (L/s)`, yAxisID: "q", data: dias.map((d) => qDia[d] ? qDia[d].reduce((s, x) => s + x, 0) / qDia[d].length : null),
-          borderColor: cssVar("--brand"), backgroundColor: cssVar("--brand"), spanGaps: true, pointRadius: 4, pointHoverRadius: 6, borderWidth: 2, tension: .2 },
-        { type: "bar", label: "Lluvia de la cuenca (mm)", yAxisID: "mm", data: dias.map((d) => rain[d] != null ? rain[d] : null), backgroundColor: cssVar("--river"), borderRadius: 2 }
-      ] },
-      options: { responsive: true, maintainAspectRatio: false, animation: { duration: 350 }, interaction: { mode: "index", intersect: false },
-        plugins: { legend: { labels: { color: ink, boxWidth: 14 } },
-          tooltip: { filter: (i) => i.parsed.y != null, callbacks: { label: (c) => `${c.dataset.yAxisID === "q" ? "Caudal" : "Lluvia"}: ${fmt(c.parsed.y, 1)} ${c.dataset.yAxisID === "q" ? "L/s" : "mm"}` } } },
-        scales: { x: { ticks: { color: ink, autoSkip: true, maxRotation: 0 }, grid: { display: false } },
-          q: { position: "left", title: { display: true, text: "Caudal (L/s)", color: ink }, ticks: { color: ink }, grid: { color: grid }, beginAtZero: true },
-          mm: { position: "right", title: { display: true, text: "Lluvia (mm)", color: ink }, ticks: { color: ink }, grid: { display: false }, beginAtZero: true } } }
-    });
-    const fuera = af.filter((a) => !(a.f in rain)).length;
-    $("lq-note").textContent = `${af.length} aforo(s) de ${sitio} con ${met.toLowerCase()} (solo de administradores y usuarios autorizados). Lluvia: promedio de la cuenca ponderado por el área de cada pluviómetro.` +
-      (fuera ? ` ${fuera} aforo(s) caen en fechas sin datos de lluvia todavía.` : "");
-  };
 
   // ---------- Tabla de caudales (fecha y Q por método) ----------
   $("tq-metodo").addEventListener("change", () => { $("tq-sitio").value = ""; onShow.tabla(); });
@@ -3509,7 +3434,7 @@ body{margin:0}[hidden]{display:none!important}
       const yo = (sesionActual() || {}).usuario;
       $("us-list").innerHTML = j.usuarios.map((u) => `<div class="urow" data-u="${esc(u.usuario)}">
         <div class="txt"><b>${esc(u.nombre)}<span class="badge">${ROL_TXT[u.rol] || "Usuario"}</span>${u.activo ? "" : '<span class="badge off">Desactivado</span>'}</b><span>${esc(u.usuario)}</span></div>
-        ${u.usuario === yo ? '<span class="note">(tú)</span>' : `<select class="us-rolsel" aria-label="Rol de ${esc(u.nombre)}">${["usuario", "otros", "zonaalta", "zonaplana", "admin"].map((r) => `<option value="${r}"${(u.rol || "usuario") === r ? " selected" : ""}>${ROL_TXT[r]}</option>`).join("")}</select>${(u.rol || "usuario") === "usuario" ? `<label class="us-graf"><input type="checkbox" data-graf${u.grafica ? " checked" : ""}> Sus aforos van en «Lluvias vs caudales»</label><label class="us-graf"><input type="checkbox" data-canal${u.canal ? " checked" : ""}> Puede editar dimensiones del canal</label>` : ""}<button class="btn" type="button" data-accion="clave">Nueva contraseña</button><button class="btn" type="button" data-accion="${u.activo ? "off" : "on"}">${u.activo ? "Desactivar" : "Activar"}</button><button class="btn us-borrar" type="button" data-accion="borrar">Eliminar</button>`}
+        ${u.usuario === yo ? '<span class="note">(tú)</span>' : `<select class="us-rolsel" aria-label="Rol de ${esc(u.nombre)}">${["usuario", "otros", "zonaalta", "zonaplana", "admin"].map((r) => `<option value="${r}"${(u.rol || "usuario") === r ? " selected" : ""}>${ROL_TXT[r]}</option>`).join("")}</select>${(u.rol || "usuario") === "usuario" ? `<label class="us-graf"><input type="checkbox" data-canal${u.canal ? " checked" : ""}> Puede editar dimensiones del canal</label>` : ""}<button class="btn" type="button" data-accion="clave">Nueva contraseña</button><button class="btn" type="button" data-accion="${u.activo ? "off" : "on"}">${u.activo ? "Desactivar" : "Activar"}</button><button class="btn us-borrar" type="button" data-accion="borrar">Eliminar</button>`}
       </div>`).join("");
     } catch (e) { $("us-list").innerHTML = ""; $("us-msg").textContent = e.message || "Sin conexión."; }
   };
@@ -3535,10 +3460,10 @@ body{margin:0}[hidden]{display:none!important}
     catch (err) { $("us-msg").textContent = err.message || "Sin conexión."; b.disabled = false; }
   });
   $("us-list").addEventListener("change", async (e) => {
-    const g = e.target.closest("[data-graf], [data-canal]");
+    const g = e.target.closest("[data-canal]");
     if (g) {
       const u = g.closest("[data-u]").dataset.u; g.disabled = true; $("us-msg").textContent = "";
-      const campo = g.hasAttribute("data-canal") ? { canal: g.checked } : { grafica: g.checked };
+      const campo = { canal: g.checked };
       try { const j = await api("estadoUsuario", Object.assign({ usuario: u }, campo)); if (!j.ok) throw new Error(j.error); }
       catch (err) { g.checked = !g.checked; $("us-msg").textContent = err.message || "Sin conexión."; }
       finally { g.disabled = false; }
