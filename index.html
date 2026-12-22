@@ -619,18 +619,24 @@ body{margin:0}[hidden]{display:none!important}
   <div class="card">
     <h2 id="ll-mapa-tit">Mapa de lluvias</h2>
     <a id="ll-mapa-link" target="_blank" rel="noopener"><img id="ll-mapa" class="rainmap" alt="Mapa de precipitación acumulada de la cuenca del río La Paila" loading="lazy"></a>
-    <p class="note">Precipitación acumulada interpolada, escala fija para comparar meses. Toca el mapa para verlo en grande. Elaboró: Ing. Mariana Charry Pérez.</p>
+    <p class="note">Precipitación acumulada interpolada, escala fija para comparar meses. Toca el mapa para verlo en grande.</p>
   </div>
   <form class="card" id="f-ll" hidden>
     <h2>Actualizar lluvias</h2>
-    <p class="note">Administradores y usuarios. Sube el Excel «INFO PLUVIOMETROS DIARIO» del mes (hoja INFO DIARIA) y su mapa de lluvias. Puedes subir los dos o solo uno. Si ese mes ya estaba, se reemplaza.</p>
+    <p class="note">Administradores y usuarios. Sube el Excel «INFO PLUVIOMETROS DIARIO» del mes (hoja INFO DIARIA) y la app arma sola el mapa de lluvias con el acumulado de cada pluviómetro. Revísalo antes de guardar. Si ese mes ya estaba, se reemplaza.</p>
     <div class="fields">
       <label class="f">Mes <input id="ll-up-mes" type="month" required></label>
       <label class="f full">Excel de pluviómetros (.xlsx) <input id="ll-up-xls" type="file" accept=".xlsx,.xls"></label>
-      <label class="f full">Mapa de lluvias (imagen JPG o PNG) <input id="ll-up-img" type="file" accept="image/*"></label>
+      <label class="f full">Otro mapa hecho aparte <span class="unit">(opcional, JPG o PNG: se guarda en lugar del automático)</span> <input id="ll-up-img" type="file" accept="image/*"></label>
     </div>
     <label class="switch"><input type="checkbox" id="ll-up-comp"> Este mapa es el comparativo de todos los meses</label>
     <div class="warn" id="ll-up-prev" hidden></div>
+    <div id="ll-auto" hidden>
+      <p class="note"><b>Así queda el mapa.</b> Tócalo para verlo en grande.</p>
+      <a id="ll-auto-link" target="_blank" rel="noopener"><img id="ll-auto-img" class="rainmap" alt="Mapa de lluvias armado con el Excel"></a>
+      <p class="note" id="ll-auto-note"></p>
+      <a class="btn" id="ll-auto-bajar">Descargar el mapa</a>
+    </div>
     <button class="btn primary" id="ll-up-btn" type="submit">Guardar en el Drive</button>
     <p class="msg-err" id="ll-up-msg" role="alert"></p>
   </form>
@@ -2220,7 +2226,162 @@ body{margin:0}[hidden]{display:none!important}
     const u = nombre.toUpperCase(), i = MESL.findIndex((m) => u.includes(m.toUpperCase())), y = (u.match(/20\d\d/) || [])[0];
     return i >= 0 && y ? `${y}-${String(i + 1).padStart(2, "0")}` : "";
   }
+  // ---------- Mapa de lluvias automático (IDW + polígonos de Thiessen) ----------
+  // Se arma con la longitud, la latitud y el acumulado del mes de cada pluviómetro del Excel.
+  // Lienzo tamaño carta horizontal (27,94 × 21,59 cm): 1 píxel = 19,05 m, o sea escala 1:150.000 al imprimirlo en carta.
+  const LL_RANGOS = [[20, "#EFF3FF", "0 – 20"], [40, "#C6DBEF", "20 – 40"], [60, "#9ECAE1", "40 – 60"], [100, "#6BAED6", "60 – 100"],
+    [150, "#4292C6", "100 – 150"], [200, "#2171B5", "150 – 200"], [Infinity, "#084594", "> 200"]];
+  const LL_W = 2200, LL_H = 1700, LL_MPX = 19.05, LL_X0 = 545, LL_Y0 = 175;
+  const KX = 111320 * Math.cos(4.23 * Math.PI / 180), KY = 110574;
+  let llCapas = null;
+  async function capasLluvia() {
+    if (llCapas) return llCapas;
+    const g = async (u) => { const r = await fetch(`${u}?v=${CAPAS_V}`, { cache: "no-cache" }); if (!r.ok) throw new Error("No se pudieron cargar las capas de la cuenca. Revisa la conexión."); return r.json(); };
+    const [cu, rio, base] = await Promise.all([g("mapa/cuenca.geojson"), g("mapa/rio.geojson"), g("mapa/lluvias-base.geojson")]);
+    const anillo = cu.features[0].geometry.coordinates[0];
+    const lon0 = Math.min(...anillo.map((p) => p[0])), lat1 = Math.max(...anillo.map((p) => p[1]));
+    const px = (p) => [LL_X0 + (p[0] - lon0) * KX / LL_MPX, LL_Y0 + (lat1 - p[1]) * KY / LL_MPX];
+    const logo = await new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = "logo-aurpa.webp"; });
+    const lineas = (f) => (f.geometry.type === "LineString" ? [f.geometry.coordinates] : f.geometry.coordinates).map((l) => l.map(px));
+    return (llCapas = { px, logo, anillo: anillo.map(px), rio: rio.features.flatMap(lineas), base: base.features.map((f) => ({ tipo: f.properties.tipo, nombre: f.properties.nombre, lineas: lineas(f) })) });
+  }
+  // IDW: distancia inversa al cuadrado con los 12 pluviómetros más cercanos (valores por defecto de ArcGIS).
+  function idw(P, x, y) {
+    const K = Math.min(12, P.length), d = P.map((p) => [(p.x - x) ** 2 + (p.y - y) ** 2, p.mm]);
+    d.sort((a, b) => a[0] - b[0]);
+    if (d[0][0] < 1e-6) return d[0][1];
+    let s = 0, w = 0;
+    for (let i = 0; i < K; i++) { const k = 1 / d[i][0]; s += k * d[i][1]; w += k; }
+    return s / w;
+  }
+  // Polígono de Thiessen del pluviómetro i: la cuenca recortada por la mediatriz con cada uno de los demás.
+  function thiessen(P, i, contorno) {
+    let R = contorno; const a = P[i];
+    P.forEach((b, j) => {
+      if (j === i || !R.length) return;
+      const nx = b.x - a.x, ny = b.y - a.y, c = (b.x * b.x + b.y * b.y - a.x * a.x - a.y * a.y) / 2, f = (p) => c - nx * p[0] - ny * p[1], S = [];
+      R.forEach((p, k) => {
+        const q = R[(k + 1) % R.length], u = f(p), v = f(q);
+        if (u >= 0) S.push(p);
+        if ((u >= 0) !== (v >= 0)) { const t = u / (u - v); S.push([p[0] + t * (q[0] - p[0]), p[1] + t * (q[1] - p[1])]); }
+      });
+      R = S;
+    });
+    return R;
+  }
+  const areaHa = (R) => Math.abs(R.reduce((s, p, i) => { const q = R[(i + 1) % R.length]; return s + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2 * LL_MPX * LL_MPX / 1e4;
+  async function crearMapaLluvia(pluvs, titulo) {
+    const C = await capasLluvia();
+    const fmm = (v) => (Math.round(v * 10) / 10).toLocaleString("es-CO", { maximumFractionDigits: 1 });
+    // Pluviómetros en el mismo punto exacto: se promedian para no dividir por cero ni duplicar polígonos.
+    const G = {};
+    pluvs.forEach((p) => { const k = p.lon.toFixed(5) + "," + p.lat.toFixed(5); (G[k] = G[k] || []).push(p); });
+    const P = Object.values(G).map((g) => { const [x, y] = C.px([g[0].lon, g[0].lat]); return { x, y, nom: g.map((p) => p.nom).join(" / "), mm: g.reduce((s, p) => s + p.mm, 0) / g.length }; });
+    const cv = document.createElement("canvas"); cv.width = LL_W; cv.height = LL_H;
+    const g = cv.getContext("2d"), F = "Arial, Helvetica, sans-serif";
+    g.fillStyle = "#fff"; g.fillRect(0, 0, LL_W, LL_H); g.lineJoin = g.lineCap = "round";
+    const traza = (L, cerrar) => { g.beginPath(); L.forEach((p, i) => (i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]))); if (cerrar) g.closePath(); };
+    const linea = (L, color, ancho) => { traza(L); g.strokeStyle = color; g.lineWidth = ancho; g.stroke(); };
+    // 1. Superficie IDW clasificada, recortada a la cuenca
+    const xs = C.anillo.map((p) => p[0]), ys = C.anillo.map((p) => p[1]);
+    const x0 = Math.floor(Math.min(...xs)), y0 = Math.floor(Math.min(...ys)), w = Math.ceil(Math.max(...xs)) - x0, h = Math.ceil(Math.max(...ys)) - y0;
+    const cel = 2, rw = Math.ceil(w / cel), rh = Math.ceil(h / cel), ras = document.createElement("canvas"); ras.width = rw; ras.height = rh;
+    const rg = ras.getContext("2d");
+    rg.save(); rg.scale(1 / cel, 1 / cel); rg.translate(-x0, -y0); rg.beginPath(); C.anillo.forEach((p, i) => (i ? rg.lineTo(p[0], p[1]) : rg.moveTo(p[0], p[1]))); rg.closePath(); rg.lineWidth = 6; rg.fill(); rg.stroke(); rg.restore();
+    const im = rg.getImageData(0, 0, rw, rh), RGB = LL_RANGOS.map((r) => [1, 3, 5].map((i) => parseInt(r[1].substr(i, 2), 16)));
+    let suma = 0, n = 0;
+    for (let j = 0, k = 0; j < rh; j++) {
+      for (let i = 0; i < rw; i++, k += 4) {
+        if (!im.data[k + 3]) continue;
+        const v = idw(P, x0 + (i + .5) * cel, y0 + (j + .5) * cel), c = RGB[LL_RANGOS.findIndex((r) => v <= r[0])];
+        suma += v; n++; im.data[k] = c[0]; im.data[k + 1] = c[1]; im.data[k + 2] = c[2]; im.data[k + 3] = 255;
+      }
+      if (j % 120 === 119) await new Promise((ok) => setTimeout(ok));   // deja respirar la pantalla del celular
+    }
+    rg.putImageData(im, 0, 0);
+    g.save(); traza(C.anillo, true); g.clip(); g.imageSmoothingEnabled = false; g.drawImage(ras, x0, y0, rw * cel, rh * cel);
+    // 2. Áreas de influencia (Thiessen)
+    P.forEach((p, i) => { const R = thiessen(P, i, C.anillo); p.ha = areaHa(R); if (R.length > 2) { traza(R, true); g.strokeStyle = "#111"; g.lineWidth = 2; g.stroke(); } });
+    // 3. Ríos, quebradas y vías
+    C.base.filter((b) => b.tipo === "tributario").forEach((b) => b.lineas.forEach((l) => linea(l, "#1F4E9E", 2.5)));
+    C.rio.forEach((l) => linea(l, "#1E90FF", 6));
+    C.base.filter((b) => b.tipo === "via").forEach((b) => b.lineas.forEach((l) => linea(l, "#F0402A", 4)));
+    g.restore();
+    traza(C.anillo, true); g.strokeStyle = "#7a0c0c"; g.lineWidth = 11; g.stroke(); g.strokeStyle = "#E01010"; g.lineWidth = 6; g.stroke();
+    // 4. Símbolos y rótulos
+    const gota = (x, y) => {
+      g.beginPath(); g.arc(x, y, 11, 0, 7); g.fillStyle = "#fff"; g.fill(); g.strokeStyle = "#0b5c8a"; g.lineWidth = 2.5; g.stroke();
+      g.beginPath(); g.moveTo(x, y - 8); g.quadraticCurveTo(x + 8, y + 2, x, y + 6); g.quadraticCurveTo(x - 8, y + 2, x, y - 8); g.fillStyle = "#0b7fb8"; g.fill();
+    };
+    const bandera = (x, y) => { g.fillStyle = "#E01010"; g.fillRect(x - 10, y - 8, 20, 10); g.fillRect(x - 2, y - 34, 4, 28); g.beginPath(); g.moveTo(x + 2, y - 34); g.lineTo(x + 18, y - 27); g.lineTo(x + 2, y - 20); g.fill(); };
+    const texto = (t, x, y, alto) => { g.lineWidth = alto; g.strokeStyle = "#fff"; g.strokeText(t, x, y); g.fillText(t, x, y); };
+    const cajas = P.map((p) => [p.x - 13, p.y - 13, 26, 26]);
+    const S = C.px([-76.046232, 4.297738]); bandera(S[0], S[1]); cajas.push([S[0] - 12, S[1] - 36, 32, 40]);
+    const choque = (b) => cajas.reduce((s, c) => s + Math.max(0, Math.min(b[0] + b[2], c[0] + c[2]) - Math.max(b[0], c[0])) * Math.max(0, Math.min(b[1] + b[3], c[1] + c[3]) - Math.max(b[1], c[1])), 0);
+    P.forEach((p) => gota(p.x, p.y));
+    g.textAlign = "left"; g.textBaseline = "middle"; g.font = `bold 28px ${F}`;
+    // Valor de cada pluviómetro: se prueba alrededor del punto hasta encontrar el sitio donde no tapa a otro.
+    P.slice().sort((a, b) => a.y - b.y).forEach((p) => {
+      const t = fmm(p.mm), tw = g.measureText(t).width, th = 28; let mejor = null;
+      [16, 26, 40, 56].forEach((r, ri) => { for (let a = 0; a < 16; a++) {
+        const an = -Math.PI / 4 + a * Math.PI / 8, cx = p.x + Math.cos(an) * (r + tw / 2), cy = p.y + Math.sin(an) * (r + th / 2), b = [cx - tw / 2 - 2, cy - th / 2, tw + 4, th];
+        const costo = choque(b) * 10 + ri * 60 + Math.min(a, 16 - a) * 2;
+        if (!mejor || costo < mejor.costo) mejor = { costo, b, cx, cy, r };
+      } });
+      cajas.push(mejor.b);
+      if (mejor.r > 30) { g.beginPath(); g.moveTo(p.x, p.y); g.lineTo(mejor.cx, mejor.cy); g.strokeStyle = "#333"; g.lineWidth = 1.5; g.stroke(); gota(p.x, p.y); }
+      g.fillStyle = "#000"; texto(t, mejor.b[0] + 2, mejor.cy, 6);
+    });
+    const cuencaP = new Path2D(); C.anillo.forEach((p, i) => (i ? cuencaP.lineTo(p[0], p[1]) : cuencaP.moveTo(p[0], p[1]))); cuencaP.closePath();
+    // Nombres de los cauces, a lo largo del trazado y donde no tapen un valor
+    const rotulo = (tramos, t, font, sep) => {
+      g.font = font; const tw = g.measureText(t).width; let mejor = null;
+      tramos.forEach((L) => { const ac = [0];
+      for (let i = 1; i < L.length; i++) ac.push(ac[i - 1] + Math.hypot(L[i][0] - L[i - 1][0], L[i][1] - L[i - 1][1]));
+      const tot = ac[ac.length - 1], en = (s) => { let i = 1; while (i < L.length - 1 && ac[i] < s) i++; const u = (s - ac[i - 1]) / ((ac[i] - ac[i - 1]) || 1); return [L[i - 1][0] + u * (L[i][0] - L[i - 1][0]), L[i - 1][1] + u * (L[i][1] - L[i - 1][1])]; };
+      for (let k = .08; k <= .92; k += .04) [1, -1].forEach((lado) => {
+        const s0 = tot * k, A = en(Math.max(0, s0 - tw / 2)), B = en(Math.min(tot, s0 + tw / 2)); let an = Math.atan2(B[1] - A[1], B[0] - A[0]);
+        if (an > Math.PI / 2) an -= Math.PI; if (an <= -Math.PI / 2) an += Math.PI;
+        const mx = (A[0] + B[0]) / 2 + Math.sin(an) * sep * lado, my = (A[1] + B[1]) / 2 - Math.cos(an) * sep * lado;
+        let c = Math.abs(k - .5) * 40; const pts = [];
+        for (let u = -.5; u <= .5; u += .1) { const x = mx + Math.cos(an) * tw * u, y = my + Math.sin(an) * tw * u, b = [x - 18, y - 18, 36, 36]; pts.push(b); c += choque(b) * 50; if (!g.isPointInPath(cuencaP, x, y)) c += 800; }
+        // curvatura: el rótulo recto queda mejor donde el cauce es recto
+        c += Math.max(0, tw - Math.hypot(B[0] - A[0], B[1] - A[1])) * .8;
+        if (tot > tw * .6 && (!mejor || c < mejor.c)) mejor = { c, mx, my, an, pts };
+      });
+      });
+      if (!mejor) return;
+      cajas.push(...mejor.pts); g.save(); g.translate(mejor.mx, mejor.my); g.rotate(mejor.an); g.textAlign = "center"; g.fillStyle = "#0a1f44"; texto(t, 0, 0, 5); g.restore();
+    };
+    rotulo(C.rio, "Río La Paila", `bold 34px ${F}`, 28);
+    C.base.filter((b) => b.tipo === "tributario").forEach((b) => rotulo(b.lineas, b.nombre, `italic 24px ${F}`, 20));
+    // 5. Encabezado, norte, convenciones y escala
+    if (C.logo) { const lh = 190, lw = lh * C.logo.width / C.logo.height; g.drawImage(C.logo, 40, 30, lw, lh); }
+    g.fillStyle = "#000"; g.textAlign = "center"; g.textBaseline = "alphabetic"; g.font = `bold 42px ${F}`;
+    g.fillText("PRECIPITACIÓN ACUMULADA DE LA CUENCA DEL RÍO LA PAILA", 1200, 80); g.fillText(titulo.toUpperCase(), 1200, 134);
+    g.font = "60px Georgia, serif"; g.fillText("N", 2050, 190); g.beginPath(); g.moveTo(2050, 215); g.lineTo(2110, 390); g.lineTo(2050, 340); g.lineTo(1990, 390); g.closePath(); g.fill();
+    const lx = 50, ly = 855; g.strokeStyle = "#000"; g.lineWidth = 2.5; g.fillStyle = "#fff"; g.fillRect(lx, ly, 560, 805); g.strokeRect(lx, ly, 560, 805);
+    g.textAlign = "left"; g.textBaseline = "middle"; g.fillStyle = "#000"; g.font = `italic bold 34px ${F}`; g.fillText("Convenciones", lx + 28, ly + 45);
+    let y = ly + 98; const item = (dib, t) => { dib(y); g.fillStyle = "#000"; g.font = `27px ${F}`; g.fillText(t, lx + 115, y); y += 47; };
+    item((v) => { g.strokeStyle = "#E01010"; g.lineWidth = 6; g.strokeRect(lx + 30, v - 15, 64, 30); }, "Cuenca del río La Paila");
+    item((v) => bandera(lx + 60, v + 16), "Estación limnigráfica La Sorpresa");
+    item((v) => linea([[lx + 28, v], [lx + 96, v]], "#1F4E9E", 2.5), "Tributarios");
+    item((v) => linea([[lx + 28, v], [lx + 96, v]], "#1E90FF", 6), "Río La Paila");
+    item((v) => linea([[lx + 28, v], [lx + 96, v]], "#F0402A", 4), "Vía principal");
+    item((v) => gota(lx + 62, v), "Pluviómetros (acumulado, mm)");
+    item((v) => { g.strokeStyle = "#111"; g.lineWidth = 2; g.strokeRect(lx + 30, v - 15, 64, 30); }, "Área de influencia (Thiessen)");
+    g.font = `bold 30px ${F}`; g.fillText("Precipitación (mm)", lx + 28, y + 8); y += 58;
+    LL_RANGOS.forEach((r) => { g.fillStyle = r[1]; g.fillRect(lx + 30, y - 18, 64, 36); g.strokeStyle = "#555"; g.lineWidth = 1.5; g.strokeRect(lx + 30, y - 18, 64, 36); g.fillStyle = "#000"; g.font = `27px ${F}`; g.fillText(r[2], lx + 115, y); y += 46; });
+    const km = 1000 / LL_MPX, ex = 760, ey = 1636; g.textAlign = "center"; g.font = `28px ${F}`;
+    [[0, 1.5], [1.5, 3], [3, 6], [6, 9], [9, 12]].forEach(([a, b], i) => { g.fillStyle = i % 2 ? "#fff" : "#000"; g.fillRect(ex + a * km, ey, (b - a) * km, 14); g.strokeStyle = "#000"; g.lineWidth = 2; g.strokeRect(ex + a * km, ey, (b - a) * km, 14); });
+    g.fillStyle = "#000"; [0, 1.5, 3, 6, 9, 12].forEach((k) => g.fillText(String(k).replace(".", ","), ex + k * km, ey + 38)); g.textAlign = "left"; g.fillText("km", ex + 12 * km + 22, ey + 38);
+    const bx = 1580, bw = 580; g.lineWidth = 2.5; g.strokeRect(bx, 1580, bw, 80); g.textAlign = "center";
+    g.font = `26px ${F}`; g.fillText("Interpolación IDW · Escala 1:150.000 (carta)", bx + bw / 2, 1621, bw - 24);
+    return { canvas: cv, media: n ? suma / n : 0, puntos: P };
+  }
+
   let llExcel = null;   // hoja ya leída del Excel
+  let llAuto = null;    // mapa armado con ese Excel
   async function leerExcel(file) {
     await cargarScript(XLSX_JS);
     const wb = XLSX.read(await file.arrayBuffer(), { type: "array" });
@@ -2230,16 +2391,36 @@ body{margin:0}[hidden]{display:none!important}
     let hr = -1;
     for (let r = 0; r < Math.min(15, filas.length) && hr < 0; r++) if ((filas[r] || []).some((c) => /NOMBRE/i.test(String(c || "")))) hr = r;
     if (hr < 0) throw new Error("No encontré el encabezado «NOMBRE DEL PLUVIOMETRO» en la hoja.");
-    let cNom = -1, cPluv = -1, cArea = -1; const colDia = {};
+    let cNom = -1, cPluv = -1, cArea = -1, cLon = -1, cLat = -1, cAcum = -1; const colDia = {};
     filas[hr].forEach((c, i) => {
       const t = String(c == null ? "" : c).trim(), u = t.toUpperCase();
       if (/NOMBRE/.test(u)) cNom = i;
       else if (/PLUV/.test(u)) cPluv = i;
       else if (/^[ÁA]REA/.test(u)) cArea = i;
+      else if (/^LONG/.test(u)) cLon = i;
+      else if (/^LAT/.test(u)) cLat = i;
+      else if (/^ACUM/.test(u)) cAcum = i;
       else { const m = t.match(/^(d\S{1,2}a\s*)?(\d{1,2})$/i); if (m) colDia[+m[2]] = i; }
     });
-    if (cNom < 0 || cPluv < 0 || !Object.keys(colDia).length) throw new Error("La hoja no tiene las columnas esperadas (PLUV No, nombre y días).");
-    return { hoja, filas, hr, cNom, cPluv, cArea, colDia };
+    if (cNom < 0 || cPluv < 0 || (!Object.keys(colDia).length && cAcum < 0)) throw new Error("La hoja no tiene las columnas esperadas (PLUV No, nombre y días).");
+    return { hoja, filas, hr, cNom, cPluv, cArea, cLon, cLat, cAcum, colDia };
+  }
+  // Acumulado del mes por pluviómetro: la columna «Acum. MES» del Excel (si falta, la suma de los días).
+  // Las lecturas imposibles de un día (más de 250 mm) se descuentan, igual que en la lluvia de la cuenca.
+  function acumulados(x, mes) {
+    const ndias = new Date(+mes.slice(0, 4), +mes.slice(5, 7), 0).getDate(), n = (v) => (typeof v === "number" ? v : num(v)), puntos = [], fuera = [];
+    for (let r = x.hr + 1; r < x.filas.length; r++) {
+      const f = x.filas[r] || [], nom = String(f[x.cNom] == null ? "" : f[x.cNom]).trim(), pluv = String(f[x.cPluv] == null ? "" : f[x.cPluv]).trim();
+      if (!nom || !pluv || /TOTAL|PROMEDIO/i.test(nom)) continue;
+      const lon = n(f[x.cLon]), lat = n(f[x.cLat]); let suma = 0, hay = false, malo = 0;
+      for (let d = 1; d <= ndias; d++) { const v = n(f[x.colDia[d]]); if (!isFinite(v)) continue; if (v > 250) malo += v; else { suma += v; hay = true; } }
+      let mm = x.cAcum >= 0 ? n(f[x.cAcum]) - malo : NaN;
+      if (!isFinite(mm) && hay) mm = suma;
+      if (!(Math.abs(lon + 76.02) < .5 && Math.abs(lat - 4.23) < .5)) { fuera.push(`${nom} (sin coordenadas válidas)`); continue; }
+      if (!isFinite(mm) || mm < 0) { fuera.push(`${nom} (sin acumulado)`); continue; }
+      puntos.push({ lon, lat, mm, nom });
+    }
+    return { puntos, fuera };
   }
   // Lluvia diaria de la cuenca = promedio ponderado por el área de influencia (igual que la serie base).
   function calcularLluvia(x, mes, areasPrevias) {
@@ -2274,7 +2455,8 @@ body{margin:0}[hidden]{display:none!important}
       const total = r.dias.reduce((s, d) => s + d.mm, 0);
       partes.push(r.dias.length
         ? `Excel: ${nombreMes(mes)} · ${r.pluviometros} pluviómetros · ${r.dias.length} días · lluvia de la cuenca ${fmt(total, 1)} mm.`
-        : `El Excel no tiene lluvias para ${nombreMes(mes)}. Revisa que el mes sea el correcto.`);
+        : Object.keys(llExcel.colDia).length ? `El Excel no tiene lluvias para ${nombreMes(mes)}. Revisa que el mes sea el correcto.`
+        : `El Excel solo trae el acumulado del mes, sin los días: se guarda el mapa, pero no la gráfica de lluvia diaria.`);
       if (r.descartes.length) partes.push(`Se descartan lecturas imposibles (más de 250 mm): ${r.descartes.join("; ")}.`);
       if (r.sinArea.length) partes.push(`Sin área de influencia (no entran al promedio): ${r.sinArea.join(", ")}.`);
     }
@@ -2285,16 +2467,33 @@ body{margin:0}[hidden]{display:none!important}
     prev.hidden = !partes.length;
     prev.innerHTML = partes.map(esc).join("<br>");
   }
+  let llAutoT = 0;
+  async function pintarMapaAuto() {
+    const mes = $("ll-up-mes").value, t = ++llAutoT; llAuto = null; $("ll-auto").hidden = true;
+    if (!llExcel || !mes) return;
+    const A = acumulados(llExcel, mes);
+    if (A.puntos.length < 3) { $("ll-up-msg").textContent = "No se pudo armar el mapa: el Excel necesita LONGITUD, LATITUD y «Acum. MES» en al menos 3 pluviómetros."; return; }
+    try {
+      const M = await crearMapaLluvia(A.puntos, nombreMes(mes));
+      if (t !== llAutoT) return;
+      const blob = await new Promise((ok) => M.canvas.toBlob(ok, "image/jpeg", .9)), u = URL.createObjectURL(blob);
+      if ($("ll-auto-img").src) URL.revokeObjectURL($("ll-auto-img").src);
+      llAuto = { mes, imagen: M.canvas.toDataURL("image/jpeg", .9) };
+      $("ll-auto-img").src = u; $("ll-auto-link").href = u; $("ll-auto-bajar").href = u; $("ll-auto-bajar").download = `Mapa lluvias ${mes}.jpg`;
+      $("ll-auto-note").textContent = `${A.puntos.length} pluviómetros · interpolación IDW (potencia 2, 12 vecinos) · polígonos de Thiessen.` + (A.fuera.length ? ` No entraron: ${A.fuera.join(", ")}.` : "");
+      $("ll-auto").hidden = false;
+    } catch (e) { if (t === llAutoT) $("ll-up-msg").textContent = "No se pudo armar el mapa: " + (e.message || "sin conexión") + "."; }
+  }
   $("ll-up-xls").addEventListener("change", async () => {
-    const f = $("ll-up-xls").files[0]; llExcel = null;
+    const f = $("ll-up-xls").files[0]; llExcel = null; pintarMapaAuto();
     if (!f) return vistaPrevia();
     const m = mesDeArchivo(f.name); if (m) $("ll-up-mes").value = m;
     $("ll-up-prev").hidden = false; $("ll-up-prev").textContent = "Leyendo el Excel…";
     try { llExcel = await leerExcel(f); } catch (e) { $("ll-up-prev").hidden = true; $("ll-up-msg").textContent = e.message || "No se pudo leer el Excel."; return; }
-    vistaPrevia();
+    vistaPrevia(); pintarMapaAuto();
   });
   $("ll-up-img").addEventListener("change", () => { const f = $("ll-up-img").files[0]; if (f && /COMPARATIV/i.test(f.name)) $("ll-up-comp").checked = true; else if (f) { const m = mesDeArchivo(f.name); if (m && !llExcel) $("ll-up-mes").value = m; } vistaPrevia(); });
-  $("ll-up-mes").addEventListener("change", vistaPrevia);
+  $("ll-up-mes").addEventListener("change", () => { vistaPrevia(); pintarMapaAuto(); });
   $("ll-up-comp").addEventListener("change", vistaPrevia);
   function comprimirImagen(file) {
     return new Promise((ok, no) => {
@@ -2315,15 +2514,24 @@ body{margin:0}[hidden]{display:none!important}
     msg.className = "msg-err"; msg.textContent = "";
     if (!mes) { msg.textContent = "Elige el mes."; return; }
     if (!llExcel && !img) { msg.textContent = "Elige el Excel, el mapa o los dos."; return; }
+    const propio = img && !$("ll-up-comp").checked;   // mapa hecho aparte para este mes: reemplaza al automático
+    if (llExcel && !propio && !(llAuto && llAuto.mes === mes)) { await pintarMapaAuto(); if (!llAuto) return; }
+    const auto = llExcel && !propio ? llAuto : null;
     btn.disabled = true; btn.textContent = "Guardando…";
     const hecho = [];
     try {
-      if (llExcel) {
+      const soloAcum = llExcel && !Object.keys(llExcel.colDia).length;   // Excel sin columnas de días: solo da para el mapa
+      if (llExcel && !soloAcum) {
         const r = calcularLluvia(llExcel, mes, (lluviasCache && lluviasCache.areas) || {});
-        if (!r.dias.length) throw new Error(`El Excel no tiene lluvias para ${nombreMes(mes)}.`);
+        if (!r.dias.length) throw new Error(`El Excel no tiene lluvias diarias para ${nombreMes(mes)}.`);
         const j = await api("subirLluvias", { mes, dias: r.dias, areas: r.areas });
         if (!j.ok) throw new Error(j.error);
         hecho.push(`lluvias de ${nombreMes(mes)} (${r.dias.length} días)`);
+      }
+      if (auto) {
+        const j = await api("subirMapa", { mes, imagen: auto.imagen });
+        if (!j.ok) throw new Error(j.error);
+        delete mapasDrive[mes]; hecho.push(`mapa de ${nombreMes(mes)}`);
       }
       if (img) {
         const clave = $("ll-up-comp").checked ? "comparativo" : mes;
@@ -2334,7 +2542,7 @@ body{margin:0}[hidden]{display:none!important}
       }
       const verMes = img && $("ll-up-comp").checked && !llExcel ? "todos" : mes;
       msg.className = "msg-ok"; msg.textContent = `Guardado en el Drive: ${hecho.join(" y ")}.`;
-      $("f-ll").reset(); llExcel = null; $("ll-up-prev").hidden = true;
+      $("f-ll").reset(); llExcel = null; pintarMapaAuto(); $("ll-up-prev").hidden = true;
       await lluvias(true);
       await onShow.lluvia();                       // reconstruye la lista de meses
       $("ll-mes").value = verMes; await onShow.lluvia();   // y muestra lo que se acaba de subir
