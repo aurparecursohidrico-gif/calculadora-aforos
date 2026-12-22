@@ -19,9 +19,10 @@ App de aforos de la Asociación de Usuarios del Río La Paila (AURPA). Elaborada
 | Rol | Puede |
 |---|---|
 | Administrador | Todo: guardar aforos, subir lluvias y mapas, ubicar sitios, crear usuarios y cambiar roles, agregar/editar/eliminar resoluciones. |
-| Usuario | Guardar aforos y consultar todas las herramientas, incluidas las resoluciones. No edita lo demás. |
-| Otros | Consultar las herramientas. No ve las resoluciones CVC. |
+| Usuario | Guardar aforos, subir lluvias y mapas, ubicar y crear puntos de aforo en el mapa, y consultar todo (resoluciones y directorio de la zona plana incluidos). No crea usuarios ni edita resoluciones. |
+| Otros | Consultar las herramientas. No ve las resoluciones CVC ni el directorio. |
 | Usuario zona alta | Solo la calculadora de aforos y la tabla de caudales con **sus propios** aforos. Sus aforos se guardan aparte, en la carpeta «Aforos usuarios zona alta» del Drive, con el nombre de quien lo hizo. Administradores y usuarios los ven en la tabla como «Zona alta · método». |
+| Usuario zona plana | Las mismas restricciones que zona alta: solo la calculadora y la tabla con **sus propios** aforos, que se guardan en la carpeta «Aforos usuarios zona plana» del Drive. |
 
 ## Dónde está cada cosa
 

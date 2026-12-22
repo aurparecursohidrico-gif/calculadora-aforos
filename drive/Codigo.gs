@@ -25,6 +25,8 @@
  *   otros    → solo consulta las herramientas; NO ve las resoluciones CVC (temas legales) ni el directorio de usuarios.
  *   zonaalta → «Usuario zona alta»: solo la calculadora y la tabla de caudales con SUS PROPIOS aforos.
  *              Sus aforos se guardan aparte, en la carpeta «Aforos usuarios zona alta» (Método › Sitio › Sitio – fecha).
+ *   zonaplana → «Usuario zona plana»: las mismas restricciones que zona alta; sus aforos van a la carpeta
+ *              «Aforos usuarios zona plana».
  *
  * Se instala UNA vez desde la cuenta aurparecursohidrico@gmail.com
  * (Implementar → Nueva implementación → Aplicación web).
@@ -49,13 +51,13 @@ function doPost(e) {
 
     var ses = sesion(a.token);
     if (!ses) return responder({ ok: false, sesion: false, error: 'Tu sesión venció. Vuelve a iniciar sesión.' });
-    var za = ses.rol === 'zonaalta';
+    var za = esRestringido(ses.rol);   // zona alta o zona plana
     if (accion === 'cambiarClave') return responder(cambiarClave(ses, a));
     // Usuario zona alta: solo sus propios aforos (y los sitios de su carpeta); nada más de la app.
-    if (za && accion === 'datos') return responder({ ok: true, aforos: {}, zonaAlta: aforosZonaAlta(ses.usuario), sitios: sitiosZonaAlta(), ubicaciones: {} });
-    if (za && accion === 'sitios') return responder({ ok: true, sitios: sitiosZonaAlta() });
+    if (za && accion === 'datos') return responder({ ok: true, aforos: {}, zonaAlta: aforosDeRol(ses.rol, ses.usuario), sitios: sitiosDeRol(ses.rol), ubicaciones: {} });
+    if (za && accion === 'sitios') return responder({ ok: true, sitios: sitiosDeRol(ses.rol) });
     if (za && accion !== 'guardar') return responder({ ok: false, error: 'Tu usuario solo tiene acceso a la calculadora y a la tabla de tus aforos.' });
-    if (accion === 'datos') return responder({ ok: true, aforos: aforosPorMetodo(), zonaAlta: aforosZonaAlta(null), sitios: listarSitios(), ubicaciones: leerUbicaciones() });
+    if (accion === 'datos') return responder({ ok: true, aforos: aforosPorMetodo(), zonaAlta: aforosDeRol('zonaalta', null), zonaPlana: aforosDeRol('zonaplana', null), sitios: listarSitios(), ubicaciones: leerUbicaciones() });
     if (accion === 'sitios') return responder({ ok: true, sitios: listarSitios() });
     if (accion === 'lluvias') return responder({ ok: true, dias: leerLluvias(), areas: leerAreas(), mapas: listarMapas() });
     if (accion === 'mapaLluvia') return responder(leerMapa(a.mes));
@@ -95,7 +97,7 @@ function doPost(e) {
       if (accion === 'eliminarUsuario') return responder(eliminarUsuario(ses, a));
     }
     if (accion !== 'guardar') return responder({ ok: false, error: 'Acción desconocida.' });
-    if (!a.responsable || za) a.responsable = ses.nombre;   // en zona alta el responsable es siempre quien guarda
+    if (!a.responsable || za) a.responsable = ses.nombre;   // en zona alta y zona plana el responsable es siempre quien guarda
 
     var predio = limpiarNombre(a.predio, 80);
     if (!predio) return responder({ ok: false, error: 'Falta el nombre del predio.' });
@@ -103,7 +105,7 @@ function doPost(e) {
     var lock = LockService.getScriptLock();
     lock.waitLock(20000);
     try {
-      var carpetaDelMetodo = za ? buscarOCrear(carpetaZonaAlta(), nombreMetodo(a.metodo)) : carpetaMetodo(nombreMetodo(a.metodo));
+      var carpetaDelMetodo = za ? buscarOCrear(carpetaDeRol(ses.rol), nombreMetodo(a.metodo)) : carpetaMetodo(nombreMetodo(a.metodo));
       var carpeta = carpetaPredio(predio, carpetaDelMetodo);
       var resumen = conUsuario(hojaResumen(carpeta, predio));
 
@@ -286,7 +288,7 @@ function eliminarUsuario(ses, a) {
     return { ok: true };
   } finally { lock.releaseLock(); }
 }
-function rolValido(r) { return r === 'admin' || r === 'otros' || r === 'zonaalta' ? r : 'usuario'; }
+function rolValido(r) { return r === 'admin' || r === 'otros' || r === 'zonaalta' || r === 'zonaplana' ? r : 'usuario'; }
 function cambiarClave(ses, a) {
   var usr = filasUsuarios().filter(function (x) { return x.usuario === ses.usuario; })[0];
   if (!usr || huella(usr.sal, String(a.actual || '')) !== usr.huella) return { ok: false, error: 'La contraseña actual no es correcta.' };
@@ -306,9 +308,9 @@ function aforosPorMetodo() {
   Object.keys(out).forEach(function (m) { out[m].forEach(function (x) { x.g = !x.u || !!cuentan[x.u]; }); });
   return out;
 }
-// Aforos de los usuarios zona alta (de uno solo si se da su usuario), con el nombre de quien lo hizo.
-function aforosZonaAlta(usuario) {
-  var c = carpetaZonaAlta(false);
+// Aforos de los usuarios zona alta o zona plana (de uno solo si se da su usuario), con el nombre de quien lo hizo.
+function aforosDeRol(rol, usuario) {
+  var c = carpetaDeRol(rol, false);
   return c ? aforosDeCarpeta(c, usuario) : {};
 }
 function aforosDeCarpeta(base, soloUsuario) {
@@ -539,6 +541,8 @@ function listarSitios() {
       agregar(f.getName());
     }
   }
+  // Puntos nuevos creados desde el mapa: todavía no tienen carpeta, pero ya son sitios de aforo.
+  Object.keys(leerUbicaciones()).forEach(agregar);
   return lista.sort(function (a, b) { return a.localeCompare(b, 'es'); });
 }
 
@@ -662,6 +666,14 @@ function guardarResolucion(ses, a) {
   };
   if (/^\d{4}-\d{2}-\d{2}$/.test(String(r.vigenciaDesde || ''))) out.vigenciaDesde = String(r.vigenciaDesde);
   if (r.vigencia === 'vidautil') out.vigencia = 'vidautil';   // pozos otorgados por su vida útil: no vencen a los 10 años
+  // Obligaciones del usuario según el artículo de obligaciones de la resolución (una por elemento).
+  var obl = (r.obligaciones || []).map(function (o) { return txt(o, 700); }).filter(String).slice(0, 40);
+  if (obl.length) {
+    out.obligaciones = obl;
+    if (r.obligArt) out.obligArt = txt(r.obligArt, 60);
+    var op = Math.floor(Number(r.obligPag));
+    if (op >= 1 && op <= 999) out.obligPag = op;
+  }
   if (r.puntos && r.puntos.length) out.puntos = r.puntos.slice(0, 10).map(function (p) {
     return { lat: Number(p.lat), lon: Number(p.lon), txt: txt(p.txt, 300), q: p.q === undefined ? undefined : Number(p.q), nombre: p.nombre ? txt(p.nombre, 60) : undefined };
   });
@@ -770,15 +782,18 @@ function guardarCanal(ses, a) {
   } finally { lock.releaseLock(); }
 }
 
-// ---------- aforos de usuarios zona alta ----------
+// ---------- aforos de usuarios zona alta y zona plana ----------
 var CARPETA_ZA = 'Aforos usuarios zona alta';
-function carpetaZonaAlta(crear) {
-  var raiz = carpetaRaiz(), it = raiz.getFoldersByName(CARPETA_ZA);
+var CARPETA_ZP = 'Aforos usuarios zona plana';
+function esRestringido(rol) { return rol === 'zonaalta' || rol === 'zonaplana'; }
+function carpetaDeRol(rol, crear) {
+  var nombre = rol === 'zonaplana' ? CARPETA_ZP : CARPETA_ZA;
+  var raiz = carpetaRaiz(), it = raiz.getFoldersByName(nombre);
   while (it.hasNext()) { var f = it.next(); if (!f.isTrashed()) return f; }
-  return crear === false ? null : raiz.createFolder(CARPETA_ZA);
+  return crear === false ? null : raiz.createFolder(nombre);
 }
-function sitiosZonaAlta() {
-  var c = carpetaZonaAlta(false), vistos = {}, lista = [];
+function sitiosDeRol(rol) {
+  var c = carpetaDeRol(rol, false), vistos = {}, lista = [];
   if (!c) return lista;
   var it = c.getFolders();
   while (it.hasNext()) {
@@ -797,7 +812,7 @@ function conUsuario(sh) {
   return sh;
 }
 // Carpetas de la raíz que no son sitios de medición ni se deben mover.
-function esCarpetaInterna(nombre) { return /\(app\)\s*$/i.test(nombre) || nombre === CARPETA_ZA; }
+function esCarpetaInterna(nombre) { return /\(app\)\s*$/i.test(nombre) || nombre === CARPETA_ZA || nombre === CARPETA_ZP; }
 
 // ---------- carpetas ----------
 function carpetaRaiz() {

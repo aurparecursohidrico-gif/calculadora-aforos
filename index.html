@@ -238,6 +238,12 @@ details.fx.flat { border-top: 0; padding-top: 0; }
 .vin input { font-size: 1.45rem; font-weight: 700; text-align: center; min-height: 58px; background: var(--surface); font-variant-numeric: tabular-nums; }
 .vfoot { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: .9rem; color: var(--muted); }
 .vfoot #vc-q { font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; }
+.vin.dos { grid-template-columns: 1fr 1fr; }
+.vin.dos > label:first-child { grid-column: 1 / -1; }
+.vin .vhint { display: block; font-size: .74rem; font-weight: 600; color: var(--brand); margin: 1px 0 3px; }
+#c-table .v4col { display: none; }
+#c-table.dos .v4col { display: table-cell; }
+#c-table.dos .pcol { display: none !important; }
 .vpct { display: inline-flex; align-items: center; gap: 6px; font-size: .8rem; }
 .vpct input { width: 70px; min-height: 36px; padding: 6px 8px; text-align: center; background: var(--surface); }
 .vnav { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
@@ -371,6 +377,13 @@ button.kpi { font: inherit; color: inherit; text-align: left; border: 0; cursor:
 .site .btn { min-height: 36px; padding: 6px 12px; font-size: .82rem; flex: none; }
 .placing { position: sticky; top: 64px; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 12px; background: var(--warn-soft); color: var(--warn); font-weight: 700; font-size: .88rem; }
 .placing .btn { min-height: 36px; padding: 6px 12px; font-size: .82rem; }
+.placing .mp-nombre { flex: 1 1 100%; display: flex; flex-direction: column; gap: 4px; color: var(--ink); font-weight: 600; }
+.placing .mp-nombre input { width: 100%; }
+.mp-chk { display: grid; grid-template-columns: 1fr; gap: 2px; max-height: 280px; overflow: auto; }
+.mp-chk label { display: flex; align-items: center; gap: 10px; padding: 7px 4px; font-size: .9rem; border-bottom: 1px solid var(--line); cursor: pointer; }
+.mp-chk input { width: 20px; height: 20px; min-height: 0; flex: none; accent-color: var(--brand); }
+.mp-chk-acc { display: flex; gap: 8px; flex-wrap: wrap; }
+.mp-chk-acc .btn { min-height: 34px; padding: 4px 12px; font-size: .82rem; }
 .aforo-pin { width: 18px; height: 18px; border-radius: 50%; background: #177a34; border: 3px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.4); }
 .leaflet-popup-content { font: 14px/1.4 var(--font-body); }
 .leaflet-popup-content table { border-collapse: collapse; margin-top: 6px; font-variant-numeric: tabular-nums; }
@@ -400,6 +413,12 @@ button.kpi { font: inherit; color: inherit; text-align: left; border: 0; cursor:
 .res-list { display: flex; flex-direction: column; gap: 10px; }
 .rcard { background: var(--surface); border: 1px solid color-mix(in srgb, var(--line) 70%, transparent); border-left: 5px solid var(--brand); border-radius: var(--radius); box-shadow: 0 1px 2px rgba(20, 40, 20, .04), 0 6px 20px rgba(20, 40, 20, .05); }
 .rcard.porvencer { border-left-color: var(--warn); }
+.robl { border: 1px solid var(--line); border-radius: 10px; background: var(--bg); }
+.rcard .robl > summary { padding: 10px 12px; font-weight: 700; font-size: .9rem; }
+.rcard .robl > summary > span { flex: 1; min-width: 0; }
+.rcard .robl > summary small { display: block; font-weight: 400; color: var(--muted); font-size: .78rem; }
+.robl ol { margin: 0; padding: 0 14px 4px 34px; display: flex; flex-direction: column; gap: 6px; font-size: .86rem; line-height: 1.4; }
+.robl .racc { padding: 8px 12px 12px; }
 .rcard.vencida { border-left-color: var(--point); }
 .rcard .rsum { display: flex; align-items: center; gap: 12px; padding: 14px 14px 14px 12px; }
 .rcard .rsum .txt { flex: 1; min-width: 0; }
@@ -648,6 +667,8 @@ body{margin:0}[hidden]{display:none!important}
 <section class="scr page" id="scr-mapa" hidden>
   <div class="placing" id="mp-placing" hidden>
     <span id="mp-placing-txt"></span>
+    <label class="mp-nombre" id="mp-nombre-w" hidden>Nombre del sitio nuevo
+      <input id="mp-nombre" type="text" autocomplete="off" maxlength="80" placeholder="Ej.: Puente La Esperanza"></label>
     <button class="btn" type="button" id="mp-gps">Usar mi ubicación (GPS)</button>
     <button class="btn" type="button" id="mp-cancel">Cancelar</button>
   </div>
@@ -659,8 +680,16 @@ body{margin:0}[hidden]{display:none!important}
     <span><i style="border-color:#6b6b6b;border-top-style:dotted"></i>Puntos de captación</span>
     <span><i style="border-color:#177a34;border-top-width:6px"></i>Puntos de aforo</span>
   </div>
+  <details class="fx card" id="mp-filtro">
+    <summary>Puntos de aforo que se ven en el mapa <span class="sum-extra" id="mp-filtro-sum"></span></summary>
+    <div class="stack">
+      <div class="mp-chk-acc"><button class="btn" type="button" id="mp-todos">Ver todos</button><button class="btn" type="button" id="mp-ninguno">Ocultar todos</button></div>
+      <div class="mp-chk" id="mp-chk"></div>
+    </div>
+  </details>
   <div class="card">
     <h2>Puntos de aforo</h2>
+    <button class="btn primary" type="button" id="mp-nuevo" hidden>＋ Agregar punto nuevo</button>
     <div class="sitelist" id="mp-list"></div>
     <p class="note" id="mp-note"></p>
   </div>
@@ -720,6 +749,7 @@ body{margin:0}[hidden]{display:none!important}
     <div class="res-fil" id="res-fil" role="group" aria-label="Filtrar por estado"></div>
     <div class="res-fil" id="res-toma" role="group" aria-label="Filtrar por tipo de captación"></div>
     <p class="note">Vigencia: 10 años contados desde la fecha de la resolución (los pozos otorgados por su vida útil no vencen). «Por vencer» = le queda menos de un año.</p>
+    <label class="switch"><input type="checkbox" id="res-oblig"> Mostrar las obligaciones de cada resolución</label>
     <button class="btn ghost solo-admin" type="button" id="re-nueva">+ Agregar resolución</button>
   </div>
   <form class="card solo-admin" id="f-re" hidden novalidate>
@@ -741,6 +771,9 @@ body{margin:0}[hidden]{display:none!important}
       <label class="f full">Fuente <input id="re-fuente" type="text" maxlength="120" placeholder="Río La Paila"></label>
       <label class="f full">Punto(s) de captación del mapa <span class="unit">(separados por coma, como se llaman en el mapa)</span><input id="re-cap" type="text" maxlength="300" list="re-caps"></label>
       <label class="f full">Nota <textarea id="re-nota" rows="2" maxlength="600"></textarea></label>
+      <label class="f full">Obligaciones del usuario <span class="unit">(una por línea, como dice el artículo de obligaciones)</span><textarea id="re-oblig" rows="5"></textarea></label>
+      <label class="f">Artículo de las obligaciones <span class="unit">(ej. Artículo tercero)</span><input id="re-obligart" type="text" maxlength="60"></label>
+      <label class="f">Página de las obligaciones <input id="re-obligpag" type="text" inputmode="numeric"></label>
       <label class="f full"><span id="re-pdf-lbl">Documento PDF de la resolución</span><input id="re-pdf" type="file" accept="application/pdf,.pdf"></label>
     </div>
     <datalist id="re-caps"></datalist>
@@ -803,7 +836,7 @@ body{margin:0}[hidden]{display:none!important}
       <label class="f full">Nombre completo <input id="us-nombre" type="text" required></label>
       <label class="f">Usuario <span class="unit">(sin espacios ni tildes)</span> <input id="us-user" type="text" autocapitalize="none" spellcheck="false" autocomplete="off" required></label>
       <label class="f">Contraseña inicial <input id="us-pass" type="text" autocomplete="off" required></label>
-      <label class="f">Rol <select id="us-rol"><option value="usuario">Usuario (guarda aforos, actualiza lluvias y sitios, consulta todo incluidas las resoluciones)</option><option value="otros">Otros (consulta, sin resoluciones CVC)</option><option value="zonaalta">Usuario zona alta (solo calculadora y sus propios aforos)</option><option value="admin">Administrador (edita todo)</option></select></label>
+      <label class="f">Rol <select id="us-rol"><option value="usuario">Usuario (guarda aforos, actualiza lluvias y sitios, consulta todo incluidas las resoluciones)</option><option value="otros">Otros (consulta, sin resoluciones CVC)</option><option value="zonaalta">Usuario zona alta (solo calculadora y sus propios aforos)</option><option value="zonaplana">Usuario zona plana (solo calculadora y sus propios aforos)</option><option value="admin">Administrador (edita todo)</option></select></label>
     </div>
     <button class="btn primary" type="submit" id="us-btn">Crear usuario</button>
     <p class="msg-ok" id="us-ok" role="status"></p>
@@ -876,6 +909,13 @@ body{margin:0}[hidden]{display:none!important}
               <input id="c-n" type="text" autocomplete="off" inputmode="numeric" min="1" max="40" step="1" value="10"></label>
           </div>
           <div class="derived" id="c-derived"></div>
+          <p class="f" style="margin:4px 0 0;font-weight:700;font-size:.85rem;color:var(--muted)">Lecturas del molinete en cada vertical</p>
+          <div class="seg" role="radiogroup" aria-label="Lecturas del molinete en cada vertical">
+            <input type="radio" name="c-alt" id="c-alt-1" value="1" checked>
+            <label for="c-alt-1">Una altura<small>una lectura por vertical</small></label>
+            <input type="radio" name="c-alt" id="c-alt-2" value="2">
+            <label for="c-alt-2">Dos alturas<small>al 40 % y al 60 %</small></label>
+          </div>
 
           <details class="fx" id="c-more">
             <summary>Datos del aforo <span class="sum-extra" id="c-more-sum"></span></summary>
@@ -887,7 +927,7 @@ body{margin:0}[hidden]{display:none!important}
                   <input id="c-sitio" type="text" autocomplete="off" value="Final Medios Reyes Bajo" placeholder="Ej.: Bocatoma La Esperanza"></label>
                 <label class="f">Fecha
                   <input id="c-fecha" type="date" value="2026-09-08"></label>
-                <label class="f">% altura <span class="unit">(desde el fondo)</span>
+                <label class="f" id="c-pct-w">% altura <span class="unit">(desde el fondo)</span>
                   <input id="c-pct" type="text" autocomplete="off" inputmode="decimal" step="any" value="0.6"></label>
                 <label class="f">Hora inicio
                   <input id="c-hi" type="time"></label>
@@ -919,15 +959,17 @@ body{margin:0}[hidden]{display:none!important}
               <span class="vn" id="vc-title">Vertical 1</span>
               <span class="vl" id="vc-l"></span>
             </div>
-            <div class="vin">
+            <div class="vin" id="vc-in">
               <label class="f">Profundidad <span class="unit">(cm)</span>
                 <input id="vc-d" type="text" autocomplete="off" inputmode="decimal" enterkeyhint="next" data-vf="d"></label>
-              <label class="f">Velocidad <span class="unit">(m/s)</span>
+              <label class="f" id="vc-v4-w" hidden><span>Velocidad al 40 % <span class="unit">(m/s)</span></span><span class="vhint">Agrega el valor del molinete</span>
+                <input id="vc-v4" type="text" autocomplete="off" inputmode="decimal" enterkeyhint="next" data-vf="v4"></label>
+              <label class="f"><span id="vc-v-lbl">Velocidad <span class="unit">(m/s)</span></span><span class="vhint">Agrega el valor del molinete</span>
                 <input id="vc-v" type="text" autocomplete="off" inputmode="decimal" enterkeyhint="next" data-vf="v"></label>
             </div>
             <div class="vfoot">
               <span id="vc-q"></span>
-              <label class="vpct">% altura <input id="vc-p" type="text" autocomplete="off" inputmode="decimal" enterkeyhint="next" data-vf="p"></label>
+              <label class="vpct" id="vc-p-w">% altura <input id="vc-p" type="text" autocomplete="off" inputmode="decimal" enterkeyhint="next" data-vf="p"></label>
             </div>
             <div class="vnav">
               <button class="btn" type="button" id="vc-prev">← Anterior</button>
@@ -942,8 +984,8 @@ body{margin:0}[hidden]{display:none!important}
               <div class="tablewrap">
                 <table id="c-table">
                   <thead><tr>
-                    <th>#</th><th>Distancia<br>(cm)</th><th>Prof.<br>(cm)</th><th>Vel.<br>(m/s)</th>
-                    <th class="dcol">% altura</th><th class="dcol">Altura lect. (cm)</th><th class="dcol">Faja b (m)</th><th class="dcol">Área (m²)</th>
+                    <th>#</th><th>Distancia<br>(cm)</th><th>Prof.<br>(cm)</th><th class="v4col">Vel. 40 %<br>(m/s)</th><th id="c-th-v">Vel.<br>(m/s)</th>
+                    <th class="dcol pcol">% altura</th><th class="dcol pcol">Altura lect. (cm)</th><th class="dcol">Faja b (m)</th><th class="dcol">Área (m²)</th>
                     <th>q<br>(L/s)</th>
                   </tr></thead>
                   <tbody id="c-rows"></tbody>
@@ -1115,6 +1157,10 @@ body{margin:0}[hidden]{display:none!important}
   const avg = (a) => a.reduce((s, x) => s + x, 0) / a.length;
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const set = (id, val) => { const el = $(id); if (el) el.textContent = val; };
+  // Roles restringidos (zona alta y zona plana): solo la calculadora y la tabla con sus propios aforos,
+  // que se guardan aparte, cada rol en su carpeta del Drive.
+  const CARPETA_ROL = { zonaalta: "Aforos usuarios zona alta", zonaplana: "Aforos usuarios zona plana" };
+  const esRestringido = (r) => r === "zonaalta" || r === "zonaplana";
 
   // =========================================================
   // CARTERA DE MOLINETE (réplica de la hoja de Excel)
@@ -1126,6 +1172,7 @@ body{margin:0}[hidden]{display:none!important}
     canal: { esp: "120", n: "6", d: [45, 46, 46, 47, 46, 46, 45], v: [0.18, 0.32, 0.40, 0.42, 0.39, 0.31, 0.17], p: [] },
   };
   let tipo = "rio";
+  let alturas = 1;   // lecturas del molinete por vertical: 1 (una altura) o 2 (al 40 % y al 60 %)
   let cart = SECS.rio;
   let curV = 0, curStep = 1;   // vertical que se está llenando y paso del molinete (1 Sección, 2 Verticales, 3 Resultado)
   const HEAD_IDS = ["c-sitio", "c-fecha", "c-hi", "c-hf", "c-pct", "c-mi", "c-mf"];
@@ -1135,7 +1182,8 @@ body{margin:0}[hidden]{display:none!important}
       const s = JSON.parse(localStorage.getItem(STORE) || "null");
       if (s) {
         HEAD_IDS.forEach((id) => { if (s.h && s.h[id] !== undefined) $(id).value = s.h[id]; });
-        ["rio", "canal"].forEach((t) => { if (s.secs && s.secs[t]) SECS[t] = Object.assign({ d: [], v: [], p: [] }, s.secs[t]); });
+        ["rio", "canal"].forEach((t) => { if (s.secs && s.secs[t]) SECS[t] = Object.assign({ d: [], v: [], p: [], v4: [] }, s.secs[t]); });
+        if (s.alt === 2) alturas = 2;
         if (s.tipo === "canal" || s.tipo === "rio") tipo = s.tipo;
         if (s.detail) $("c-detail").checked = true;
       } else {
@@ -1146,8 +1194,11 @@ body{margin:0}[hidden]{display:none!important}
         }
       }
     } catch (e) {}
+    ["rio", "canal"].forEach((t) => { if (!SECS[t].v4) SECS[t].v4 = []; });
     cart = SECS[tipo];
     $("c-tipo-" + tipo).checked = true;
+    $("c-alt-" + alturas).checked = true;
+    aplicarAlturas();
     $("c-esp").value = cart.esp; $("c-n").value = cart.n;
     $("c-table").classList.toggle("detail", $("c-detail").checked);
   }
@@ -1155,7 +1206,7 @@ body{margin:0}[hidden]{display:none!important}
     cart.esp = $("c-esp").value; cart.n = $("c-n").value;
     try {
       const h = {}; HEAD_IDS.forEach((id) => (h[id] = $(id).value));
-      localStorage.setItem(STORE, JSON.stringify({ h, tipo, secs: SECS, detail: $("c-detail").checked }));
+      localStorage.setItem(STORE, JSON.stringify({ h, tipo, alt: alturas, secs: SECS, detail: $("c-detail").checked }));
     } catch (e) {}
   }
   document.querySelectorAll('input[name="c-tipo"]').forEach((r) => r.addEventListener("change", () => {
@@ -1165,6 +1216,21 @@ body{margin:0}[hidden]{display:none!important}
     renderCartRows();
   }));
   $("c-detail").addEventListener("change", () => $("c-table").classList.toggle("detail", $("c-detail").checked));
+  // Una o dos alturas: con dos, cada vertical lleva la velocidad al 40 % y al 60 % y se usa su promedio.
+  function aplicarAlturas() {
+    const dos = alturas === 2;
+    $("c-table").classList.toggle("dos", dos);
+    $("vc-in").classList.toggle("dos", dos);
+    $("vc-v4-w").hidden = !dos;
+    $("vc-p-w").hidden = dos;
+    $("c-pct-w").hidden = dos;
+    $("vc-v-lbl").innerHTML = dos ? 'Velocidad al 60 % <span class="unit">(m/s)</span>' : 'Velocidad <span class="unit">(m/s)</span>';
+    $("c-th-v").innerHTML = dos ? "Vel. 60 %<br>(m/s)" : "Vel.<br>(m/s)";
+  }
+  document.querySelectorAll('input[name="c-alt"]').forEach((r) => r.addEventListener("change", () => {
+    alturas = +r.value === 2 ? 2 : 1;
+    aplicarAlturas(); renderCartRows(); compute();
+  }));
 
   function nIntervals() { const n = Math.round(num($("c-n").value)); return n >= 1 ? Math.min(n, 40) : 0; }
   // Río: N verticales en L = b … N·b (la orilla L = 0 se asume seca).
@@ -1175,21 +1241,22 @@ body{margin:0}[hidden]{display:none!important}
     const nv = nVerticals();
     let html = "";
     for (let k = 0; k < nv; k++) {
-      const d = cart.d[k] ?? "", v = cart.v[k] ?? "", p = cart.p[k] ?? "";
+      const d = cart.d[k] ?? "", v = cart.v[k] ?? "", p = cart.p[k] ?? "", v4 = (cart.v4 || [])[k] ?? "";
       const edge = tipo === "canal" ? (k === 0 || k === nv - 1) : k === nv - 1;
       html += `<tr class="${edge ? "edge" : ""}">
         <td class="no">${k + 1}</td>
         <td class="num" id="c-L-${k}"></td>
         <td><input type="text" autocomplete="off" inputmode="decimal" enterkeyhint="next" step="any" id="c-d-${k}" data-k="${k}" data-f="d" value="${esc(d)}" aria-label="Profundidad vertical ${k + 1}"></td>
+        <td class="v4col"><input type="text" autocomplete="off" inputmode="decimal" enterkeyhint="next" step="any" id="c-v4-${k}" data-k="${k}" data-f="v4" value="${esc(v4)}" aria-label="Velocidad al 40 % vertical ${k + 1}"></td>
         <td><input type="text" autocomplete="off" inputmode="decimal" enterkeyhint="next" step="any" id="c-v-${k}" data-k="${k}" data-f="v" value="${esc(v)}" aria-label="Velocidad vertical ${k + 1}"></td>
-        <td class="dcol"><input type="text" autocomplete="off" inputmode="decimal" enterkeyhint="next" step="any" id="c-p-${k}" data-k="${k}" data-f="p" value="${esc(p)}" aria-label="Porcentaje de altura vertical ${k + 1}"></td>
-        <td class="num dcol" id="c-h-${k}"></td>
+        <td class="dcol pcol"><input type="text" autocomplete="off" inputmode="decimal" enterkeyhint="next" step="any" id="c-p-${k}" data-k="${k}" data-f="p" value="${esc(p)}" aria-label="Porcentaje de altura vertical ${k + 1}"></td>
+        <td class="num dcol pcol" id="c-h-${k}"></td>
         <td class="num dcol" id="c-bb-${k}"></td>
         <td class="num dcol" id="c-a-${k}"></td>
         <td class="num q" id="c-q-${k}"></td>
       </tr>`;
     }
-    html += `<tr class="tot"><td colspan="4" style="text-align:left">Total</td><td class="dcol"></td><td class="num dcol"></td><td class="num dcol" id="c-sb"></td><td class="num dcol" id="c-sa"></td><td class="num q" id="c-sq"></td></tr>`;
+    html += `<tr class="tot"><td colspan="${alturas === 2 ? 5 : 4}" style="text-align:left">Total</td><td class="dcol pcol"></td><td class="num dcol pcol"></td><td class="num dcol" id="c-sb"></td><td class="num dcol" id="c-sa"></td><td class="num q" id="c-sq"></td></tr>`;
     $("c-rows").innerHTML = html;
     renderVCard(false);
   }
@@ -1206,7 +1273,7 @@ body{margin:0}[hidden]{display:none!important}
     if (!nv) { $("vcard").hidden = true; return; }
     $("vcard").hidden = false;
     curV = Math.max(0, Math.min(curV, nv - 1));
-    ["d", "v", "p"].forEach((f) => { $("vc-" + f).value = cart[f][curV] ?? ""; });
+    ["d", "v", "p", "v4"].forEach((f) => { $("vc-" + f).value = (cart[f] || [])[curV] ?? ""; });
     updateVCardInfo();
     if (animate) { const c = $("vcard"); c.classList.remove("swap"); void c.offsetWidth; c.classList.add("swap"); }
   }
@@ -1287,10 +1354,12 @@ body{margin:0}[hidden]{display:none!important}
     for (let k = 0; k < nv; k++) {
       const Lk = canal ? b * k : b * (k + 1);
       const wCm = canal ? ((k === 0 || k === nv - 1) ? b / 2 : b) : b;
-      const d = num(cart.d[k]), v = num(cart.v[k]);
-      const pRaw = num(cart.p[k]), p = isFinite(pRaw) ? pRaw : pctDef;
+      const d = num(cart.d[k]);
+      const v6 = num(cart.v[k]), v4 = alturas === 2 ? num(cart.v4[k]) : NaN;
+      const v = alturas === 2 ? (v4 + v6) / 2 : v6;   // dos alturas: promedio de las lecturas al 40 % y al 60 %
+      const pRaw = num(cart.p[k]), p = alturas === 2 ? NaN : (isFinite(pRaw) ? pRaw : pctDef);
       const h = p * d, bb = wCm / 100, A = (d / 100) * bb, q = v * A;
-      rows.push({ Lk, d, p, h, v, bb, A, q });
+      rows.push({ Lk, d, p, h, v, v4, v6, bb, A, q });
       set(`c-L-${k}`, fmt(Lk, 1)); set(`c-h-${k}`, isFinite(h) ? fmt(h, 2) : "");
       set(`c-bb-${k}`, fix(bb, 3)); set(`c-a-${k}`, isFinite(A) ? fix(A, 4) : ""); set(`c-q-${k}`, isFinite(q) ? fix(q * 1000, 2) : "");
       if (isFinite(bb)) sb += bb; if (isFinite(A)) sa += A; if (isFinite(q)) sq += q;
@@ -1299,7 +1368,7 @@ body{margin:0}[hidden]{display:none!important}
     set("c-sb", fix(sb, 3)); set("c-sa", fix(sa, 4)); set("c-sq", fix(sq * 1000, 2));
     drawCart(L, rows, b, canal);
     saveCart();
-    return { L, n, b, pctDef, rows, sb, sa, sq, vm };
+    return { L, n, b, pctDef, rows, sb, sa, sq, vm, dos: alturas === 2 };
   }
 
   // Sección transversal: el agua se pinta más intensa donde la velocidad es mayor,
@@ -1432,6 +1501,7 @@ body{margin:0}[hidden]{display:none!important}
       const steps = [
         tipo === "canal" ? `Canal: ${c.rows.length} verticales (paredes incluidas)` : `Río: ${c.rows.length} verticales (orilla L = 0 seca)`,
         `b = Espejo / N = ${fmt(c.L, 2)} / ${c.n} = ${fmt(c.b, 2)} cm = ${fmt(c.b / 100, 4)} m` + (tipo === "canal" ? ` · paredes: b/2 = ${fmt(c.b / 200, 4)} m` : ""),
+        ...(c.dos ? ["Dos alturas: v = (v al 40 % + v al 60 %) / 2 en cada vertical"] : []),
         `Área total A = Σ (d × b) = ${fmt(c.sa, 4)} m²`,
         `Q = Σ (v × A) = ${fmt(c.sq, 5)} m³/s`,
         `Velocidad media = Q / A = ${fmt(c.vm, 4)} m/s`,
@@ -1606,11 +1676,16 @@ body{margin:0}[hidden]{display:none!important}
       ["Tipo de sección:", tipo === "canal" ? "Canal (paredes medidas)" : "Río (orillas en cero)"],
       ["Hora inicio:", $("c-hi").value, "", "Hora fin:", $("c-hf").value],
       ["Espejo L (cm):", T(c.L, 2), "", "No. intervalos:", c.n],
-      ["Ancho intervalos (cm):", T(c.b, 2), "", "% altura (defecto):", T(c.pctDef, 2)],
+      ["Ancho intervalos (cm):", T(c.b, 2), "", c.dos ? "Lecturas por vertical:" : "% altura (defecto):", c.dos ? "Dos alturas (40 % y 60 %)" : T(c.pctDef, 2)],
       ["Lectura de mira inicial (cm):", $("c-mi").value, "", "Lectura de mira final (cm):", $("c-mf").value],
       [],
-      ["No.", "Distancia L (cm)", "Prof. total d (cm)", "% altura (desde fondo)", "Altura lectura (cm)", "Vel (m/s)", "Ancho faja b (m)", "Área faja (m²)", "Caudal faja q (m³/s)"],
-      ...c.rows.map((r, k) => [k + 1, T(r.Lk, 2), T(r.d, 2), T(r.p, 2), T(r.h, 2), T(r.v, 4), T(r.bb, 3), T(r.A, 4), T(r.q, 5)]),
+      ...(c.dos ? [
+        ["No.", "Distancia L (cm)", "Prof. total d (cm)", "Vel. al 40 % (m/s)", "Vel. al 60 % (m/s)", "Vel. media (m/s)", "Ancho faja b (m)", "Área faja (m²)", "Caudal faja q (m³/s)"],
+        ...c.rows.map((r, k) => [k + 1, T(r.Lk, 2), T(r.d, 2), T(r.v4, 4), T(r.v6, 4), T(r.v, 4), T(r.bb, 3), T(r.A, 4), T(r.q, 5)]),
+      ] : [
+        ["No.", "Distancia L (cm)", "Prof. total d (cm)", "% altura (desde fondo)", "Altura lectura (cm)", "Vel (m/s)", "Ancho faja b (m)", "Área faja (m²)", "Caudal faja q (m³/s)"],
+        ...c.rows.map((r, k) => [k + 1, T(r.Lk, 2), T(r.d, 2), T(r.p, 2), T(r.h, 2), T(r.v, 4), T(r.bb, 3), T(r.A, 4), T(r.q, 5)]),
+      ]),
       ["TOTAL", "", "", "", "", T(c.vm, 4), T(c.sb, 3), T(c.sa, 4), T(c.sq, 5)],
       ["Caudal Q (L/s):", T(c.sq * 1000, 2)],
     ];
@@ -1624,7 +1699,7 @@ body{margin:0}[hidden]{display:none!important}
     armed = false; b.textContent = "Nuevo aforo";
     ["c-sitio", "c-hi", "c-hf", "c-mi", "c-mf"].forEach((id) => ($(id).value = ""));
     $("c-fecha").value = new Date().toISOString().slice(0, 10);
-    cart.d = []; cart.v = []; cart.p = [];
+    cart.d = []; cart.v = []; cart.p = []; cart.v4 = [];
     curV = 0;
     syncPickers();
     renderCartRows(); showDest(); setStep(1);
@@ -1649,8 +1724,8 @@ body{margin:0}[hidden]{display:none!important}
   function showDest() {
     $("s-predio-w").hidden = current === "sec";
     const s = sitioActual();
-    if ((sesionActual() || {}).rol === "zonaalta") {
-      $("s-dest").innerHTML = s ? `Se guarda a tu nombre en <strong>Aforos usuarios zona alta › ${esc(current === "sec" ? "Molinete" : (OTROS[current] || ""))} › ${esc(s)}</strong>.`
+    if (esRestringido((sesionActual() || {}).rol)) {
+      $("s-dest").innerHTML = s ? `Se guarda a tu nombre en <strong>${esc(CARPETA_ROL[(sesionActual() || {}).rol])} › ${esc(current === "sec" ? "Molinete" : (OTROS[current] || ""))} › ${esc(s)}</strong>.`
         : (current === "sec" ? "Escribe el sitio de medición en «Datos del aforo»." : "Elige el lugar del aforo.");
       return;
     }
@@ -1690,7 +1765,7 @@ body{margin:0}[hidden]{display:none!important}
     const pendientes = (ls.get("aforo-pendientes", []) || []).map((p) => p && p.predio);
     mergeSitios(sitiosBase().concat(lista || [], pendientes));
   }
-  function sitiosBase() { const s = ls.get("aforo-sesion", null); return s && s.rol === "zonaalta" ? [] : SITIOS_BASE; }   // zona alta no recibe los sitios de AURPA
+  function sitiosBase() { const s = ls.get("aforo-sesion", null); return s && esRestringido(s.rol) ? [] : SITIOS_BASE; }   // zona alta y zona plana no reciben los sitios de AURPA
   mergeSitios(sitiosBase().concat(ls.get(SKEY, [])));
 
   const pickers = [
@@ -1756,11 +1831,14 @@ body{margin:0}[hidden]{display:none!important}
       p.mira_ini = $("c-mi").value.trim(); p.mira_fin = $("c-mf").value.trim();
       p.info = [["Sitio de medición", p.sitio], ["Fecha", p.fecha], ["Hora inicio", $("c-hi").value], ["Hora fin", $("c-hf").value],
         ["Tipo de sección", tipo === "canal" ? "Canal (paredes medidas)" : "Río (orillas en cero)"], ["Espejo L (cm)", c.L], ["No. intervalos", c.n],
-        ["Ancho intervalos (cm)", c.b], ["% altura (defecto)", c.pctDef], ["Lectura de mira inicial (cm)", $("c-mi").value], ["Lectura de mira final (cm)", $("c-mf").value],
+        ["Ancho intervalos (cm)", c.b], c.dos ? ["Lecturas por vertical", "Dos alturas (40 % y 60 %), se usa el promedio"] : ["% altura (defecto)", c.pctDef], ["Lectura de mira inicial (cm)", $("c-mi").value], ["Lectura de mira final (cm)", $("c-mf").value],
         ["Área total (m²)", c.sa], ["Velocidad media (m/s)", c.vm]];
       const R = (n, d) => (isFinite(n) ? Number(n.toFixed(d)) : "");
-      p.tabla = { encabezados: ["No.", "Distancia L (cm)", "Prof. total d (cm)", "% altura (desde fondo)", "Altura lectura (cm)", "Vel (m/s)", "Ancho faja b (m)", "Área faja (m²)", "Caudal faja q (m³/s)"],
-        filas: c.rows.map((x, k) => [k + 1, R(x.Lk, 2), R(x.d, 2), R(x.p, 2), R(x.h, 2), R(x.v, 4), R(x.bb, 3), R(x.A, 4), R(x.q, 5)]) };
+      p.tabla = c.dos
+        ? { encabezados: ["No.", "Distancia L (cm)", "Prof. total d (cm)", "Vel. al 40 % (m/s)", "Vel. al 60 % (m/s)", "Vel. media (m/s)", "Ancho faja b (m)", "Área faja (m²)", "Caudal faja q (m³/s)"],
+            filas: c.rows.map((x, k) => [k + 1, R(x.Lk, 2), R(x.d, 2), R(x.v4, 4), R(x.v6, 4), R(x.v, 4), R(x.bb, 3), R(x.A, 4), R(x.q, 5)]) }
+        : { encabezados: ["No.", "Distancia L (cm)", "Prof. total d (cm)", "% altura (desde fondo)", "Altura lectura (cm)", "Vel (m/s)", "Ancho faja b (m)", "Área faja (m²)", "Caudal faja q (m³/s)"],
+            filas: c.rows.map((x, k) => [k + 1, R(x.Lk, 2), R(x.d, 2), R(x.p, 2), R(x.h, 2), R(x.v, 4), R(x.bb, 3), R(x.A, 4), R(x.q, 5)]) };
     } else {
       p.fecha = $("s-fecha").value || now.fecha; p.hora = $("s-hora").value || now.hora;
       p.info.push(["Lugar del aforo", p.predio], ["Fecha", p.fecha], ["Hora", p.hora]);
@@ -1793,7 +1871,7 @@ body{margin:0}[hidden]{display:none!important}
     return n ? ` <span class="pend">${n} aforo(s) pendiente(s) de enviar.</span>` : "";
   }
   async function flush() {
-    if (!DRIVE_URL || !navigator.onLine || !token() || !["admin", "usuario", "zonaalta"].includes((sesionActual() || {}).rol)) return;
+    if (!DRIVE_URL || !navigator.onLine || !token() || !["admin", "usuario", "zonaalta", "zonaplana"].includes((sesionActual() || {}).rol)) return;
     let q = ls.get(QKEY, []); if (!q.length) return;
     const left = [];
     for (const p of q) { try { await send(p); } catch (e) { if (!e.fatal) left.push(p); } }
@@ -1813,7 +1891,7 @@ body{margin:0}[hidden]{display:none!important}
       else { msg.textContent = "Escribe el sitio de medición."; $("s-predio").focus(); }
       return;
     }
-    if ((sesionActual() || {}).rol !== "zonaalta" && !$("s-resp").value.trim()) {
+    if (!esRestringido((sesionActual() || {}).rol) && !$("s-resp").value.trim()) {
       msg.textContent = "Escribe el nombre del responsable del aforo antes de guardar.";
       $("s-resp").focus(); $("s-resp").scrollIntoView({ block: "center" });
       return;
@@ -1850,7 +1928,8 @@ body{margin:0}[hidden]{display:none!important}
   function nextField(el) {
     // Tarjeta de vertical: profundidad → velocidad → profundidad de la vertical siguiente
     if (el.dataset.vf) {
-      if (el.dataset.vf === "d") return $("vc-v");
+      if (el.dataset.vf === "d") return alturas === 2 ? $("vc-v4") : $("vc-v");
+      if (el.dataset.vf === "v4") return $("vc-v");
       if (el.dataset.vf === "p") return $("vc-d");
       if (curV < nVerticals() - 1) { setV(curV + 1, false); return $("vc-d"); }
       return null;
@@ -1859,7 +1938,8 @@ body{margin:0}[hidden]{display:none!important}
       const k = +el.dataset.k, f = el.dataset.f;
       const below = $(`c-${f}-${k + 1}`);
       if (below && visible(below)) return below;
-      if (f === "d") return $("c-v-0");
+      if (f === "d") return alturas === 2 ? $("c-v4-0") : $("c-v-0");
+      if (f === "v4") return $("c-v-0");
       if (f === "p") return $("c-d-0");
       return null;
     }
@@ -1904,14 +1984,14 @@ body{margin:0}[hidden]{display:none!important}
   const fdl = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
   const cssVar = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
   const onShow = {};
-  const ROL_TXT = { admin: "Administrador", usuario: "Usuario", otros: "Otros", zonaalta: "Usuario zona alta" };
+  const ROL_TXT = { admin: "Administrador", usuario: "Usuario", otros: "Otros", zonaalta: "Usuario zona alta", zonaplana: "Usuario zona plana" };
   // Clases en <body> según el rol: el administrador edita; «otros» no ve temas legales (resoluciones CVC).
   function clasesRol() {
     const r = (sesionActual() || {}).rol || (PREVIEW ? "admin" : "");
     document.body.classList.toggle("es-admin", r === "admin");
     document.body.classList.toggle("rol-otros", r === "otros");
-    document.body.classList.toggle("puede-guardar", r === "admin" || r === "usuario" || r === "zonaalta");
-    document.body.classList.toggle("rol-zonaalta", r === "zonaalta");
+    document.body.classList.toggle("puede-guardar", r === "admin" || r === "usuario" || esRestringido(r));
+    document.body.classList.toggle("rol-zonaalta", esRestringido(r));   // la misma vista limitada para zona alta y zona plana
   }
   let scr = "";
 
@@ -1922,7 +2002,7 @@ body{margin:0}[hidden]{display:none!important}
     if (name === "login" && (ses || PREVIEW)) name = "inicio";
     if (name === "usuarios" && !(ses && ses.rol === "admin")) name = "inicio";
     if ((name === "res" || name === "dir") && ses && ses.rol === "otros") name = "inicio";
-    if (ses && ses.rol === "zonaalta" && !["inicio", "calc", "tabla", "cuenta", "login"].includes(name)) name = "inicio";
+    if (ses && esRestringido(ses.rol) && !["inicio", "calc", "tabla", "cuenta", "login"].includes(name)) name = "inicio";
     clasesRol();
     if (!$("visor").hidden) cerrarVisor(false);
     document.querySelectorAll(".scr").forEach((s) => (s.hidden = s.id !== "scr-" + name));
@@ -1973,7 +2053,7 @@ body{margin:0}[hidden]{display:none!important}
     $("sync-note").textContent = "Actualizando datos del Drive…";
     cargando = api("datos").then((j) => {
       if (j && j.ok) {
-        datos = { t: Date.now(), aforos: j.aforos || {}, zonaAlta: j.zonaAlta || {}, sitios: j.sitios || [], ubicaciones: j.ubicaciones || {} };
+        datos = { t: Date.now(), aforos: j.aforos || {}, zonaAlta: j.zonaAlta || {}, zonaPlana: j.zonaPlana || {}, sitios: j.sitios || [], ubicaciones: j.ubicaciones || {} };
         ls.set(DKEY, datos); sitiosDelDrive(datos.sitios); syncPickers();
         if (onShow[scr] && scr !== "calc") onShow[scr]();
       }
@@ -2331,13 +2411,14 @@ body{margin:0}[hidden]{display:none!important}
       llenarSelect($("tq-metodo"), [{ v: p.m, t: p.m }], p.m);
       llenarSelect($("tq-sitio"), [{ v: p.s, t: p.s }], p.s);
     }
-    const za = datos.zonaAlta || {}, soyZA = (sesionActual() || {}).rol === "zonaalta";
+    const za = datos.zonaAlta || {}, zp = datos.zonaPlana || {}, soyZA = esRestringido((sesionActual() || {}).rol);
     const opciones = metodosConDatos().map((m) => ({ v: m, t: m }))
-      .concat(Object.keys(za).filter((m) => za[m].length).map((m) => ({ v: "za:" + m, t: (soyZA ? "Mis aforos · " : "Zona alta · ") + m })));
+      .concat(Object.keys(za).filter((m) => za[m].length).map((m) => ({ v: "za:" + m, t: (soyZA ? "Mis aforos · " : "Zona alta · ") + m })))
+      .concat(Object.keys(zp).filter((m) => zp[m].length).map((m) => ({ v: "zp:" + m, t: "Zona plana · " + m })));
     if (!opciones.length) { $("tq-tabla").innerHTML = `<tr><td class="empty">${soyZA ? "Todavía no has guardado aforos." : "Todavía no hay aforos guardados."}</td></tr>`; $("tq-note").textContent = ""; return; }
     llenarSelect($("tq-metodo"), opciones, $("tq-metodo").value || (opciones.some((o) => o.v === "Molinete") ? "Molinete" : opciones[0].v));
-    const v = $("tq-metodo").value, esZA = v.indexOf("za:") === 0, met = esZA ? v.slice(3) : v;
-    const lista = esZA ? (za[met] || []) : ((datos.aforos || {})[met] || []);
+    const v = $("tq-metodo").value, esZP = v.indexOf("zp:") === 0, esZA = esZP || v.indexOf("za:") === 0, met = esZA ? v.slice(3) : v;
+    const lista = esZP ? (zp[met] || []) : esZA ? (za[met] || []) : ((datos.aforos || {})[met] || []);
     const cuenta = {}; lista.forEach((a) => (cuenta[a.s] = (cuenta[a.s] || 0) + 1));
     const sitiosT = Object.keys(cuenta).sort((x, y) => x.localeCompare(y, "es"));
     llenarSelect($("tq-sitio"), [{ v: "", t: "Todos los sitios" }].concat(sitiosT.map((s) => ({ v: s, t: s }))), $("tq-sitio").value);
@@ -2351,7 +2432,7 @@ body{margin:0}[hidden]{display:none!important}
     $("tq-tabla").innerHTML = html + "</tbody>";
     $("tq-note").textContent = esZA
       ? (soyZA ? `Tus aforos con el método ${met}. Solo tú (y los administradores de AURPA) los ven.`
-               : `Aforos de los usuarios zona alta con el método ${met}, guardados aparte en la carpeta «Aforos usuarios zona alta» del Drive.`)
+               : `Aforos de los usuarios ${esZP ? "zona plana" : "zona alta"} con el método ${met}, guardados aparte en la carpeta «${esZP ? CARPETA_ROL.zonaplana : CARPETA_ROL.zonaalta}» del Drive.`)
       : `Caudales del método ${met}, tal como están en el resumen del Drive. Se actualiza cada vez que se guarda un aforo.`;
   };
 
@@ -2372,7 +2453,7 @@ body{margin:0}[hidden]{display:none!important}
   let mapa = null, capaPuntos = null, ubicando = null;
   const ubicaciones = () => Object.assign({}, UBIC_BASE, (datos && datos.ubicaciones) || {});
   function sitiosMapa() {
-    const s = new Set(((datos && datos.sitios) || []).filter((x) => !esCarpetaApp(x)).concat(Object.keys(UBIC_BASE)));
+    const s = new Set(((datos && datos.sitios) || []).filter((x) => !esCarpetaApp(x)).concat(Object.keys(ubicaciones())));
     todosLosAforos().forEach((a) => s.add(a.s));
     return [...s].sort((a, b) => a.localeCompare(b, "es"));
   }
@@ -2439,16 +2520,34 @@ body{margin:0}[hidden]{display:none!important}
       if (cap) { cap.addTo(mapa); capas["Puntos de captación"] = cap; }
       capaPuntos = Lf.layerGroup().addTo(mapa); capas["Puntos de aforo"] = capaPuntos;
       Lf.control.layers({ "Mapa": osm, "Satélite": sat }, capas, { collapsed: true }).addTo(mapa);
-      mapa.on("click", (e) => { if (ubicando) guardarUbicacion(ubicando, e.latlng.lat, e.latlng.lng); });
+      mapa.on("click", (e) => { if (!ubicando) return; const s = sitioAUbicar(); if (s) guardarUbicacion(s, e.latlng.lat, e.latlng.lng); });
     } else setTimeout(() => mapa.invalidateSize(), 50);
     pintarPuntos(); pintarLista();
   };
   function aforosDe(sitio) { return todosLosAforos().filter((a) => a.s === sitio).sort((a, b) => (a.f + a.h < b.f + b.h ? 1 : -1)); }
+  // Puntos que se ven en el mapa: se guardan en el celular los que la persona ocultó.
+  const OCULTOS = "mapa-ocultos";
+  const ocultos = () => new Set(ls.get(OCULTOS, []));
+  function pintarFiltro() {
+    const U = ubicaciones(), oc = ocultos(), lista = sitiosMapa().filter((s) => U[s]);
+    const vis = lista.filter((s) => !oc.has(s)).length;
+    $("mp-filtro-sum").textContent = vis === lista.length ? `todos (${lista.length})` : `${vis} de ${lista.length}`;
+    $("mp-chk").innerHTML = lista.map((s) => `<label><input type="checkbox" data-pto="${esc(s)}"${oc.has(s) ? "" : " checked"}> ${esc(s)}</label>`).join("")
+      || '<p class="note">Todavía no hay puntos ubicados.</p>';
+  }
+  $("mp-chk").addEventListener("change", (e) => {
+    const c = e.target.closest("[data-pto]"); if (!c) return;
+    const oc = ocultos(); if (c.checked) oc.delete(c.dataset.pto); else oc.add(c.dataset.pto);
+    ls.set(OCULTOS, [...oc]); pintarPuntos();
+  });
+  $("mp-todos").addEventListener("click", () => { ls.set(OCULTOS, []); pintarPuntos(); });
+  $("mp-ninguno").addEventListener("click", () => { ls.set(OCULTOS, sitiosMapa()); pintarPuntos(); });
   function pintarPuntos() {
+    if ($("mp-chk")) pintarFiltro();
     if (!capaPuntos) return;
-    const Lf = window.L, U = ubicaciones(), grupos = {};
+    const Lf = window.L, U = ubicaciones(), grupos = {}, oc = ocultos();
     capaPuntos.clearLayers();
-    sitiosMapa().forEach((s) => { const u = U[s]; if (!u) return; const k = u[0].toFixed(5) + "," + u[1].toFixed(5); (grupos[k] = grupos[k] || { u, sitios: [] }).sitios.push(s); });
+    sitiosMapa().forEach((s) => { const u = U[s]; if (!u || oc.has(s)) return; const k = u[0].toFixed(5) + "," + u[1].toFixed(5); (grupos[k] = grupos[k] || { u, sitios: [] }).sitios.push(s); });
     Object.values(grupos).forEach((g) => {
       const html = g.sitios.map((s) => {
         const af = aforosDe(s);
@@ -2464,6 +2563,8 @@ body{margin:0}[hidden]{display:none!important}
   }
   function pintarLista() {
     const U = ubicaciones(), admin = ["admin", "usuario"].includes((sesionActual() || {}).rol);
+    $("mp-nuevo").hidden = !admin || PREVIEW;
+    pintarFiltro();
     $("mp-list").innerHTML = sitiosMapa().map((s) => {
       const af = aforosDe(s), u = U[s];
       // Conteo separado por método (no se mezclan métodos)
@@ -2478,15 +2579,37 @@ body{margin:0}[hidden]{display:none!important}
   }
   $("mp-list").addEventListener("click", (e) => {
     const v = e.target.closest("[data-ver]"), u = e.target.closest("[data-ubicar]");
-    if (v && mapa) { const p = ubicaciones()[v.dataset.ver]; mapa.flyTo(p, 16); window.scrollTo({ top: 0, behavior: "smooth" }); }
-    if (u) { ubicando = u.dataset.ubicar; $("mp-placing").hidden = false; $("mp-placing-txt").textContent = `Toca en el mapa dónde queda «${ubicando}».`; window.scrollTo({ top: 0, behavior: "smooth" }); }
+    if (v && mapa) {
+      const s = v.dataset.ver, oc = ocultos();
+      if (oc.has(s)) { oc.delete(s); ls.set(OCULTOS, [...oc]); pintarPuntos(); }   // si estaba oculto, se vuelve a mostrar
+      mapa.flyTo(ubicaciones()[s], 16); window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+    if (u) { ubicando = u.dataset.ubicar; $("mp-nombre-w").hidden = true; $("mp-placing").hidden = false; $("mp-placing-txt").textContent = `Toca en el mapa dónde queda «${ubicando}».`; window.scrollTo({ top: 0, behavior: "smooth" }); }
   });
-  $("mp-cancel").addEventListener("click", () => { ubicando = null; $("mp-placing").hidden = true; });
+  // Punto nuevo: se escribe el nombre y se toma la ubicación del GPS (o se toca el mapa).
+  // Queda en la hoja de ubicaciones del Drive y aparece como sitio de aforo en la calculadora.
+  const PTO_NUEVO = "__nuevo__";
+  $("mp-nuevo").addEventListener("click", () => {
+    ubicando = PTO_NUEVO; $("mp-nombre").value = "";
+    $("mp-nombre-w").hidden = false; $("mp-placing").hidden = false;
+    $("mp-placing-txt").textContent = "Escribe el nombre y toca «Usar mi ubicación (GPS)» estando en el sitio, o toca el lugar en el mapa.";
+    window.scrollTo({ top: 0, behavior: "smooth" }); setTimeout(() => $("mp-nombre").focus(), 300);
+  });
+  function sitioAUbicar() {
+    if (ubicando !== PTO_NUEVO) return ubicando;
+    const n = $("mp-nombre").value.replace(/\s+/g, " ").trim();
+    if (!n) { $("mp-placing-txt").textContent = "Primero escribe el nombre del sitio nuevo."; $("mp-nombre").focus(); return null; }
+    const ya = sitiosMapa().find((s) => norm(s) === norm(n));
+    if (ya) { $("mp-placing-txt").textContent = `Ya existe «${ya}». Para cambiar su ubicación usa «Mover» en la lista.`; return null; }
+    return n;
+  }
+  $("mp-cancel").addEventListener("click", () => { ubicando = null; $("mp-placing").hidden = true; $("mp-nombre-w").hidden = true; });
   $("mp-gps").addEventListener("click", () => {
     if (!ubicando || !navigator.geolocation) return;
+    const sitio = sitioAUbicar(); if (!sitio) return;
     $("mp-placing-txt").textContent = "Buscando tu ubicación…";
-    navigator.geolocation.getCurrentPosition((p) => guardarUbicacion(ubicando, p.coords.latitude, p.coords.longitude),
-      () => { $("mp-placing-txt").textContent = "No se pudo leer el GPS. Toca el lugar en el mapa."; }, { enableHighAccuracy: true, timeout: 15000 });
+    navigator.geolocation.getCurrentPosition((p) => guardarUbicacion(sitio, p.coords.latitude, p.coords.longitude),
+      () => { $("mp-placing-txt").textContent = "No se pudo leer el GPS. Revisa el permiso de ubicación o toca el lugar en el mapa."; }, { enableHighAccuracy: true, timeout: 15000 });
   });
   async function guardarUbicacion(sitio, lat, lon) {
     $("mp-placing-txt").textContent = `Guardando la ubicación de «${sitio}»…`;
@@ -2495,7 +2618,11 @@ body{margin:0}[hidden]{display:none!important}
       if (!j.ok) throw new Error(j.error);
       datos = datos || { aforos: {}, sitios: [], ubicaciones: {} };
       datos.ubicaciones = Object.assign({}, datos.ubicaciones, { [sitio]: [lat, lon] }); ls.set(DKEY, datos);
-      ubicando = null; $("mp-placing").hidden = true; pintarPuntos(); pintarLista();
+      const nuevo = ubicando === PTO_NUEVO;
+      ubicando = null; $("mp-placing").hidden = true; $("mp-nombre-w").hidden = true;
+      mergeSitios([sitio]); syncPickers();   // el sitio queda disponible en la calculadora
+      pintarPuntos(); pintarLista();
+      if (nuevo && mapa) { mapa.flyTo([lat, lon], 16); $("mp-note").textContent = `«${sitio}» quedó en el mapa y ya aparece en los sitios de aforo de la calculadora.`; }
     } catch (e) { $("mp-placing-txt").textContent = "No se guardó: " + (e.message || "sin conexión"); }
   }
 
@@ -2713,6 +2840,10 @@ body{margin:0}[hidden]{display:none!important}
     }).finally(() => { resCargando = null; });
     return resCargando;
   }
+  // Obligaciones: plegables dentro de cada resolución, y solo si la persona activa «Mostrar las obligaciones».
+  const verOblig = () => !!ls.get("res-oblig", false);
+  $("res-oblig").checked = verOblig();
+  $("res-oblig").addEventListener("change", () => { ls.set("res-oblig", $("res-oblig").checked); pintarResoluciones(); });
   function htmlRes(r) {
     const e = estadoRes(r);
     const vig = e.vidaUtil ? `Vigente mientras dure la vida útil del pozo<small>No vence a los 10 años</small>`
@@ -2738,6 +2869,11 @@ body{margin:0}[hidden]{display:none!important}
           ${r.vigenciaDesde ? dato("Vigencia contada desde", fdl(r.vigenciaDesde), "ancho") : ""}
           ${dato("Nota", esc(r.nota || ""), "ancho")}
         </dl>
+        ${verOblig() && r.obligaciones && r.obligaciones.length ? `<details class="robl">
+          <summary><span>Obligaciones del usuario · ${r.obligaciones.length}${r.obligArt ? `<small>${esc(r.obligArt)} de la resolución</small>` : ""}</span></summary>
+          <ol>${r.obligaciones.map((o) => `<li>${esc(o)}</li>`).join("")}</ol>
+          ${r.obligPag ? `<div class="racc"><button class="btn" type="button" data-ver-res="${esc(r.id)}" data-p="${r.obligPag}">Ver en el documento · pág. ${r.obligPag}</button></div>` : ""}
+        </details>` : ""}
         <div class="racc">
           <button class="btn primary" type="button" data-ver-res="${esc(r.id)}" data-p="1">Ver resolución (${r.paginas} pág.)</button>
           <button class="btn" type="button" data-ver-res="${esc(r.id)}" data-p="${r.resuelve}">Ir al Resuelve · pág. ${r.resuelve}</button>
@@ -3059,7 +3195,8 @@ body{margin:0}[hidden]{display:none!important}
     if (r) {
       const v = { predio: r.predio, titular: r.titular, numero: r.numero, fecha: r.fecha, caudal: String(r.caudal).replace(".", ","),
         toma: r.toma || "derivacion", resuelve: r.resuelve, vigdesde: r.vigenciaDesde, tipo: r.tipo, uso: r.uso, fuente: r.fuente,
-        cap: (r.captacion || []).join(", "), nota: r.nota, coord: coordsDe(r) };
+        cap: (r.captacion || []).join(", "), nota: r.nota, coord: coordsDe(r),
+        oblig: (r.obligaciones || []).join("\n"), obligart: r.obligArt, obligpag: r.obligPag };
       Object.keys(v).forEach((k) => { if (v[k] !== undefined && v[k] !== null) $("re-" + k).value = v[k]; });
       $("re-vidautil").checked = r.vigencia === "vidautil";
     }
@@ -3103,6 +3240,7 @@ body{margin:0}[hidden]{display:none!important}
     const res = { id, predio: val("predio"), titular: val("titular"), numero: val("numero"), fecha: val("fecha"), caudal,
       toma: $("re-toma").value, resuelve, vigenciaDesde: val("vigdesde"), vigencia: $("re-vidautil").checked ? "vidautil" : "", tipo: val("tipo"), uso: val("uso"), fuente: val("fuente"),
       nota: val("nota"), captacion: val("cap").split(",").map((s) => s.trim()).filter(Boolean),
+      obligaciones: $("re-oblig").value.split("\n").map((s) => s.trim()).filter(Boolean), obligArt: val("obligart"), obligPag: parseInt(val("obligpag"), 10) || undefined,
       paginas: r ? r.paginas : 0, prop: r ? r.prop : [] };
     // Si las coordenadas no se tocaron se conservan los puntos (con latitud y longitud); si cambiaron, queda el texto.
     if (r && r.puntos && r.puntos.length && coord === coordsDe(r)) res.puntos = r.puntos; else res.coordTxt = coord;
@@ -3159,7 +3297,7 @@ body{margin:0}[hidden]{display:none!important}
       const yo = (sesionActual() || {}).usuario;
       $("us-list").innerHTML = j.usuarios.map((u) => `<div class="urow" data-u="${esc(u.usuario)}">
         <div class="txt"><b>${esc(u.nombre)}<span class="badge">${ROL_TXT[u.rol] || "Usuario"}</span>${u.activo ? "" : '<span class="badge off">Desactivado</span>'}</b><span>${esc(u.usuario)}</span></div>
-        ${u.usuario === yo ? '<span class="note">(tú)</span>' : `<select class="us-rolsel" aria-label="Rol de ${esc(u.nombre)}">${["usuario", "otros", "zonaalta", "admin"].map((r) => `<option value="${r}"${(u.rol || "usuario") === r ? " selected" : ""}>${ROL_TXT[r]}</option>`).join("")}</select>${(u.rol || "usuario") === "usuario" ? `<label class="us-graf"><input type="checkbox" data-graf${u.grafica ? " checked" : ""}> Sus aforos van en «Lluvias vs caudales»</label><label class="us-graf"><input type="checkbox" data-canal${u.canal ? " checked" : ""}> Puede editar dimensiones del canal</label>` : ""}<button class="btn" type="button" data-accion="clave">Nueva contraseña</button><button class="btn" type="button" data-accion="${u.activo ? "off" : "on"}">${u.activo ? "Desactivar" : "Activar"}</button><button class="btn us-borrar" type="button" data-accion="borrar">Eliminar</button>`}
+        ${u.usuario === yo ? '<span class="note">(tú)</span>' : `<select class="us-rolsel" aria-label="Rol de ${esc(u.nombre)}">${["usuario", "otros", "zonaalta", "zonaplana", "admin"].map((r) => `<option value="${r}"${(u.rol || "usuario") === r ? " selected" : ""}>${ROL_TXT[r]}</option>`).join("")}</select>${(u.rol || "usuario") === "usuario" ? `<label class="us-graf"><input type="checkbox" data-graf${u.grafica ? " checked" : ""}> Sus aforos van en «Lluvias vs caudales»</label><label class="us-graf"><input type="checkbox" data-canal${u.canal ? " checked" : ""}> Puede editar dimensiones del canal</label>` : ""}<button class="btn" type="button" data-accion="clave">Nueva contraseña</button><button class="btn" type="button" data-accion="${u.activo ? "off" : "on"}">${u.activo ? "Desactivar" : "Activar"}</button><button class="btn us-borrar" type="button" data-accion="borrar">Eliminar</button>`}
       </div>`).join("");
     } catch (e) { $("us-list").innerHTML = ""; $("us-msg").textContent = e.message || "Sin conexión."; }
   };
@@ -3245,7 +3383,7 @@ body{margin:0}[hidden]{display:none!important}
     olvidarDatosLocales();
     iniciales();
     go("inicio"); cargarDatos(); cargarSitios(); flush();
-    if (j.rol !== "zonaalta") refrescarLluvias();
+    if (!esRestringido(j.rol)) refrescarLluvias();
   }
   function iniciales() {
     const s = sesionActual();
