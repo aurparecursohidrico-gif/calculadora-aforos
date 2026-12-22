@@ -117,6 +117,8 @@ textarea { resize: vertical; line-height: 1.4; }
 
 /* Botones */
 .btn { font: 700 .92rem var(--font-body); padding: 10px 14px; min-height: 44px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; }
+a.btn[download], #ll-auto-bajar, #ll-mapa-bajar { display: block; width: fit-content; line-height: 24px; text-decoration: none; margin-top: 10px; }
+#ll-mapa-bajar[hidden] { display: none; }
 .btn.primary { background: var(--brand); border-color: var(--brand); color: var(--on-brand); }
 .btn.ghost { border-style: dashed; color: var(--brand); border-color: var(--brand); background: transparent; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
@@ -620,6 +622,7 @@ body{margin:0}[hidden]{display:none!important}
     <h2 id="ll-mapa-tit">Mapa de lluvias</h2>
     <a id="ll-mapa-link" target="_blank" rel="noopener"><img id="ll-mapa" class="rainmap" alt="Mapa de precipitación acumulada de la cuenca del río La Paila" loading="lazy"></a>
     <p class="note">Precipitación acumulada interpolada, escala fija para comparar meses. Toca el mapa para verlo en grande.</p>
+    <a class="btn" id="ll-mapa-bajar" hidden>Descargar el mapa</a>
   </div>
   <form class="card" id="f-ll" hidden>
     <h2>Actualizar lluvias</h2>
@@ -2179,8 +2182,9 @@ body{margin:0}[hidden]{display:none!important}
     // Mapa del mes (escala fija); con "todos" se muestra el comparativo
     const tit = todos ? "Mapas de lluvias · comparativo" : `Mapa de lluvias · ${MESL[+mes.slice(5) - 1]} ${mes.slice(0, 4)}`;
     $("ll-mapa-tit").textContent = tit;
-    $("ll-mapa").onerror = () => { $("ll-mapa-tit").textContent = tit + " · aún no hay mapa"; $("ll-mapa").removeAttribute("src"); };
-    srcMapa(todos ? "comparativo" : mes).then((u) => { if ($("ll-mes").value === mes) { $("ll-mapa").src = u; $("ll-mapa-link").href = u; } });
+    $("ll-mapa").onerror = () => { $("ll-mapa-tit").textContent = tit + " · aún no hay mapa"; $("ll-mapa").removeAttribute("src"); $("ll-mapa-link").removeAttribute("href"); $("ll-mapa-bajar").hidden = true; };
+    $("ll-mapa-bajar").hidden = true;
+    srcMapa(todos ? "comparativo" : mes).then((u) => { if ($("ll-mes").value === mes) { $("ll-mapa").src = u; $("ll-mapa-link").href = u; const b = $("ll-mapa-bajar"), ext = (/^data:image\/(\w+)/.exec(u) || /\.(\w+)(?:\?.*)?$/.exec(u) || [])[1] || "jpg"; b.href = u; b.download = `Mapa lluvias ${todos ? "comparativo" : mes}.${ext.replace("jpeg", "jpg")}`; b.hidden = false; } });
     $("f-ll").hidden = PREVIEW || !["admin", "usuario"].includes((sesionActual() || {}).rol);
     if (!$("ll-up-mes").value) $("ll-up-mes").value = siguienteMes(lista[lista.length - 1]);
 
