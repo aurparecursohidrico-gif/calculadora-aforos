@@ -628,7 +628,6 @@ body{margin:0}[hidden]{display:none!important}
       <label class="f full">Excel de pluviómetros (.xlsx) <input id="ll-up-xls" type="file" accept=".xlsx,.xls"></label>
       <label class="f full">Otro mapa hecho aparte <span class="unit">(opcional, JPG o PNG: se guarda en lugar del automático)</span> <input id="ll-up-img" type="file" accept="image/*"></label>
     </div>
-    <label class="switch"><input type="checkbox" id="ll-up-comp"> Este mapa es el comparativo de todos los meses</label>
     <div class="warn" id="ll-up-prev" hidden></div>
     <div id="ll-auto" hidden>
       <p class="note"><b>Así queda el mapa.</b> Tócalo para verlo en grande.</p>
@@ -2136,7 +2135,7 @@ body{margin:0}[hidden]{display:none!important}
   };
 
   // ---------- Lluvias ----------
-  let llModo = "dia", llChart = null;
+  let llModo = "dia", llChart = null, llMapaT = 0;
   $("ll-modo").addEventListener("click", (e) => {
     const b = e.target.closest("button"); if (!b) return;
     llModo = b.dataset.v;
@@ -2149,28 +2148,40 @@ body{margin:0}[hidden]{display:none!important}
     if (!L) { $("ll-note").textContent = "No se pudieron cargar las lluvias. Revisa la conexión."; return; }
     const meses = {};
     L.dias.forEach((d) => { const m = d.f.slice(0, 7); meses[m] = (meses[m] || 0) + d.mm; });
-    const lista = Object.keys(meses).sort();
-    // Selector de mes: por defecto "Todos los meses" (gráfico completo y mapa comparativo)
+    const conMapa = L.mapas.filter((m) => /^\d{4}-\d{2}$/.test(m));   // un mes puede tener solo el mapa (Excel sin los días)
+    const lista = [...new Set(Object.keys(meses).concat(conMapa))].sort(), anios = [...new Set(lista.map((m) => m.slice(0, 4)))].sort().reverse();
+    // Selector: por cada año, «Todos los meses» (gráfico del año y mapa comparativo) y sus meses. Al agregar un mes o un año nuevo, aparece solo.
     const previo = $("ll-mes").value;
-    llenarSelect($("ll-mes"), [{ v: "todos", t: "Todos los meses" }].concat(lista.slice().reverse().map((m) => ({ v: m, t: `${MESL[+m.slice(5) - 1]} ${m.slice(0, 4)}` }))),
-      previo || "todos");
-    const mes = $("ll-mes").value, todos = mes === "todos";
+    llenarSelect($("ll-mes"), anios.flatMap((y) => [{ v: "todos-" + y, t: "Todos los meses " + y }].concat(lista.filter((m) => m.startsWith(y)).reverse().map((m) => ({ v: m, t: nombreMes(m) })))),
+      previo || "todos-" + anios[0]);
+    const mes = $("ll-mes").value, todos = mes.startsWith("todos-"), anio = todos ? mes.slice(6) : mes.slice(0, 4), delAnio = lista.filter((m) => m.startsWith(anio));
     $("ll-modo-w").hidden = !todos;
-    // Mapa del mes (escala fija); con "todos" se muestra el comparativo
-    const tit = todos ? "Mapas de lluvias · comparativo" : `Mapa de lluvias · ${MESL[+mes.slice(5) - 1]} ${mes.slice(0, 4)}`;
-    $("ll-mapa-tit").textContent = tit;
-    $("ll-mapa").onerror = () => { $("ll-mapa-tit").textContent = tit + " · aún no hay mapa"; $("ll-mapa").removeAttribute("src"); $("ll-mapa-link").removeAttribute("href"); $("ll-mapa-bajar").hidden = true; };
+    // Mapa del mes (escala fija); con «todos» se arma el comparativo del año con los mapas de cada mes
+    const tit = todos ? `Mapas de lluvias · comparativo ${anio}` : `Mapa de lluvias · ${nombreMes(mes)}`, t = ++llMapaT;
+    const sinMapa = (m) => { $("ll-mapa-tit").textContent = tit + " · " + m; $("ll-mapa").removeAttribute("src"); $("ll-mapa-link").removeAttribute("href"); $("ll-mapa-bajar").hidden = true; };
+    $("ll-mapa-tit").textContent = tit + (todos ? " · armando…" : "");
+    $("ll-mapa").onerror = () => sinMapa("aún no hay mapa");
     $("ll-mapa-bajar").hidden = true;
-    srcMapa(todos ? "comparativo" : mes).then((u) => { if ($("ll-mes").value === mes) { $("ll-mapa").src = u; $("ll-mapa-link").href = u; const b = $("ll-mapa-bajar"), ext = (/^data:image\/(\w+)/.exec(u) || /\.(\w+)(?:\?.*)?$/.exec(u) || [])[1] || "jpg"; b.href = u; b.download = `Mapa lluvias ${todos ? "comparativo" : mes}.${ext.replace("jpeg", "jpg")}`; b.hidden = false; } });
+    (todos ? mapaComparativo(anio, delAnio, meses) : srcMapa(mes)).then((u) => {
+      if (t !== llMapaT) return;
+      $("ll-mapa-tit").textContent = tit; $("ll-mapa").src = u; $("ll-mapa-link").href = u;
+      const b = $("ll-mapa-bajar"); b.href = u; b.download = `Mapa lluvias ${todos ? "comparativo " + anio : mes}.jpg`; b.hidden = false;
+    }).catch(() => { if (t === llMapaT) sinMapa("no se pudo armar, revisa la conexión"); });
     $("f-ll").hidden = PREVIEW || !["admin", "usuario"].includes((sesionActual() || {}).rol);
     if (!$("ll-up-mes").value) $("ll-up-mes").value = siguienteMes(lista[lista.length - 1]);
 
-    const dias = todos ? L.dias : L.dias.filter((d) => d.f.startsWith(mes));
+    const dias = L.dias.filter((d) => d.f.startsWith(todos ? anio : mes)), conDias = delAnio.filter((m) => meses[m] != null);
     const total = dias.reduce((s, d) => s + d.mm, 0);
     const dMax = dias.reduce((a, d) => (d.mm > a.mm ? d : a), dias[0]);
+    if (!dias.length) {   // solo se guardó el mapa
+      if (llChart) { llChart.destroy(); llChart = null; }
+      $("ll-kpis").innerHTML = "";
+      $("ll-note").textContent = `${todos ? anio : nombreMes(mes)} tiene el mapa, pero todavía no la lluvia diaria: el Excel se subió sin las columnas de los días.`;
+      return;
+    }
     if (todos) {
-      const mMax = lista.slice().sort((a, b) => meses[b] - meses[a])[0];
-      $("ll-kpis").innerHTML = `<div class="kpi"><b>${fmt(total, 0)} mm</b><span>${fd(L.dias[0].f)} – ${fd(L.dias[L.dias.length - 1].f)} 2026</span></div>` +
+      const mMax = conDias.slice().sort((a, b) => meses[b] - meses[a])[0];
+      $("ll-kpis").innerHTML = `<div class="kpi"><b>${fmt(total, 0)} mm</b><span>${fd(dias[0].f)} – ${fd(dias[dias.length - 1].f)} ${anio}</span></div>` +
         `<div class="kpi"><b>${MESL[+mMax.slice(5) - 1]}</b><span>mes más lluvioso (${fmt(meses[mMax], 0)} mm)</span></div>` +
         `<div class="kpi"><b>${fmt(dMax.mm, 1)} mm</b><span>día más lluvioso (${fd(dMax.f)})</span></div>`;
     } else {
@@ -2181,8 +2192,8 @@ body{margin:0}[hidden]{display:none!important}
     }
     try { await cargarScript(CHART_JS); } catch (e) { $("ll-note").textContent = e.message; return; }
     const dia = !todos || llModo === "dia";
-    const labels = dia ? dias.map((d) => fd(d.f)) : lista.map((m) => `${MES[+m.slice(5) - 1]} ${m.slice(0, 4)}`);
-    const vals = dia ? dias.map((d) => d.mm) : lista.map((m) => Math.round(meses[m] * 10) / 10);
+    const labels = dia ? dias.map((d) => fd(d.f)) : conDias.map((m) => `${MES[+m.slice(5) - 1]} ${m.slice(0, 4)}`);
+    const vals = dia ? dias.map((d) => d.mm) : conDias.map((m) => Math.round(meses[m] * 10) / 10);
     if (llChart) llChart.destroy();
     const ink = cssVar("--muted"), grid = cssVar("--line");
     llChart = new Chart($("ll-chart"), {
@@ -2190,14 +2201,53 @@ body{margin:0}[hidden]{display:none!important}
       data: { labels, datasets: [{ label: dia ? "Lluvia diaria (mm)" : "Lluvia mensual (mm)", data: vals, backgroundColor: cssVar("--river"), borderRadius: dia ? 2 : 6 }] },
       options: { responsive: true, maintainAspectRatio: false, animation: { duration: 350 },
         // En la vista por mes, tocar una barra abre ese mes
-        onClick: (ev, els) => { if (!dia && els.length) { $("ll-mes").value = lista[els[0].index]; onShow.lluvia(); } },
+        onClick: (ev, els) => { if (!dia && els.length) { $("ll-mes").value = conDias[els[0].index]; onShow.lluvia(); } },
         onHover: (ev, els) => { ev.native.target.style.cursor = !dia && els.length ? "pointer" : "default"; },
         plugins: { legend: { display: false }, tooltip: { callbacks: { label: (c) => `${fmt(c.parsed.y, 1)} mm`, footer: () => (dia ? "" : "Toca para ver el mes") } } },
         scales: { x: { ticks: { color: ink, autoSkip: true, maxRotation: 0 }, grid: { display: false } },
           y: { title: { display: true, text: "mm", color: ink }, ticks: { color: ink }, grid: { color: grid } } } }
     });
-    $("ll-note").textContent = `Gráfico: promedio de los pluviómetros ponderado por el área de influencia de cada uno (Excel «INFO PLUVIOMETROS DIARIO» de los boletines AURPA 2026). El mapa usa interpolación, por eso su promedio puede diferir un poco del gráfico. Se descartó una lectura imposible (Totoró 2, 5 de marzo: 1.027,6 mm).`;
+    $("ll-note").textContent = `Gráfico: promedio de los pluviómetros ponderado por el área de influencia de cada uno (Excel «INFO PLUVIOMETROS DIARIO» de los boletines AURPA ${anio}). El mapa usa interpolación, por eso su promedio puede diferir un poco del gráfico.` +
+      (mes === "todos-2026" || mes === "2026-03" ? " Se descartó una lectura imposible (Totoró 2, 5 de marzo: 1.027,6 mm)." : "");
   };
+
+  // Comparativo del año: toma el mapa guardado de cada mes, recorta la cuenca y los pone juntos con una sola leyenda.
+  let llComp = null, llCompRev = 0;   // llCompRev cambia al guardar un mapa, para volver a armarlo
+  const cargarImg = (u) => new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = u; });
+  async function mapaComparativo(anio, lista, totales) {
+    const clave = [anio, llCompRev].concat(lista.map((m) => m + ":" + Math.round((totales[m] || 0) * 10) + (lluviasCache.mapas.includes(m) ? "d" : ""))).join();
+    if (llComp && llComp.clave === clave) return llComp.u;
+    const C = await capasLluvia(), imgs = await Promise.all(lista.map((m) => srcMapa(m).then(cargarImg)));
+    const xs = C.anillo.map((p) => p[0]), ys = C.anillo.map((p) => p[1]), bx = Math.min(...xs), by = Math.min(...ys), bw = Math.max(...xs) - bx, bh = Math.max(...ys) - by;
+    const F = "Arial, Helvetica, sans-serif", W = 2400, cols = 3, filas = Math.ceil(lista.length / cols), cw = W / cols, k = 700 / bw, mh = bh * k, ch = mh + 130, y0 = 170, H = Math.round(y0 + filas * ch + 170);
+    const cv = document.createElement("canvas"); cv.width = W; cv.height = H; const g = cv.getContext("2d");
+    g.fillStyle = "#fff"; g.fillRect(0, 0, W, H); g.fillStyle = "#000"; g.textAlign = "center"; g.textBaseline = "middle"; g.lineJoin = "round";
+    const de = MESL[+lista[0].slice(5) - 1], a = MESL[+lista[lista.length - 1].slice(5) - 1];
+    if (C.logo) { const lh = 130; g.drawImage(C.logo, 30, 15, lh * C.logo.width / C.logo.height, lh); }
+    g.font = `bold 40px ${F}`; g.fillText("PRECIPITACIÓN ACUMULADA MENSUAL – CUENCA DEL RÍO LA PAILA", W / 2 + 60, 55);
+    g.font = `bold 36px ${F}`; g.fillText(`${(de === a ? de : de + " a " + a).toUpperCase()} ${anio}`, W / 2 + 60, 105);
+    lista.forEach((m, i) => {
+      const cx = (i % cols) * cw + cw / 2, cy = y0 + Math.floor(i / cols) * ch, im = imgs[i], X = cx - 350, Y = cy + 65, M = 26;
+      g.fillStyle = "#000"; g.font = `bold 30px ${F}`; g.fillText(MESL[+m.slice(5) - 1].toUpperCase() + (totales[m] != null ? ` · ${fmt(totales[m], 1)} mm` : ""), cx, cy + 15);
+      if (!im) { g.fillStyle = "#777"; g.font = `28px ${F}`; g.fillText("Aún no hay mapa", cx, Y + mh / 2); return; }
+      // Dónde está la cuenca en cada diseño: el automático (2200 px) o los mapas de febrero a octubre de 2026 (1400 px)
+      const n = im.naturalWidth, c = n === LL_W ? [bx, by, bw, bh] : n === 1400 && im.naturalHeight === 1082 ? [338, 134, 920, 868] : null;
+      if (!c) { const e = Math.min(740 / n, mh / im.naturalHeight); g.drawImage(im, cx - n * e / 2, Y, n * e, im.naturalHeight * e); return; }   // mapa hecho aparte: entero
+      const t = document.createElement("canvas"); t.width = 700 + 2 * M; t.height = Math.ceil(mh) + 2 * M; const q = t.getContext("2d");
+      q.lineJoin = "round"; q.beginPath(); C.anillo.forEach((p, j) => q[j ? "lineTo" : "moveTo"](M + (p[0] - bx) * k, M + (p[1] - by) * k)); q.closePath(); q.fill(); q.lineWidth = 2 * M; q.stroke();
+      q.clearRect(0, M + mh + (n === LL_W ? 5 : -1), t.width, 2 * M);   // sin la barra de escala
+      q.globalCompositeOperation = "source-in"; const ex = c[2] / 700, ey = c[3] / mh;
+      q.drawImage(im, c[0] - M * ex, c[1] - M * ey, t.width * ex, t.height * ey, 0, 0, t.width, t.height);
+      g.drawImage(t, X - M, Y - M);
+    });
+    // Leyenda única
+    const ly = H - 105; g.fillStyle = "#000"; g.font = `bold 28px ${F}`; g.fillText("Precipitación acumulada (mm)", W / 2, ly - 45);
+    g.textAlign = "left"; g.font = `26px ${F}`; LL_RANGOS.forEach((r, i) => { const x = 170 + i * 305; g.fillStyle = r[1]; g.fillRect(x, ly - 14, 80, 28); g.strokeStyle = "#555"; g.lineWidth = 1.5; g.strokeRect(x, ly - 14, 80, 28); g.fillStyle = "#000"; g.fillText(r[2], x + 95, ly + 1); });
+    g.textAlign = "center"; g.fillStyle = "#444"; g.font = `22px ${F}`; g.fillText("Misma escala de colores en todos los meses · Interpolación IDW · Junto a cada mes: lluvia de la cuenca, ponderada por área de influencia", W / 2, ly + 55);
+    const u = URL.createObjectURL(await new Promise((ok) => cv.toBlob(ok, "image/jpeg", .9)));
+    if (llComp) URL.revokeObjectURL(llComp.u);
+    llComp = { clave, u }; return u;
+  }
 
   // ---------- Subir lluvias del mes (administradores y usuarios) ----------
   const XLSX_JS = "https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js";
@@ -2441,9 +2491,9 @@ body{margin:0}[hidden]{display:none!important}
       if (r.descartes.length) partes.push(`Se descartan lecturas imposibles (más de 250 mm): ${r.descartes.join("; ")}.`);
       if (r.sinArea.length) partes.push(`Sin área de influencia (no entran al promedio): ${r.sinArea.join(", ")}.`);
     }
-    if ($("ll-up-img").files[0]) partes.push(`Mapa: ${$("ll-up-comp").checked ? "comparativo de todos los meses" : nombreMes(mes || "2026-01")}.`);
+    if ($("ll-up-img").files[0]) partes.push(`Mapa: ${mes ? nombreMes(mes) : "elige el mes"}.`);
     const L = lluviasCache;
-    if (mes && L && ((llExcel && L.dias.some((d) => d.f.startsWith(mes))) || ($("ll-up-img").files[0] && !$("ll-up-comp").checked && L.mapas.includes(mes))))
+    if (mes && L && ((llExcel && L.dias.some((d) => d.f.startsWith(mes))) || ($("ll-up-img").files[0] && L.mapas.includes(mes))))
       partes.push(`Ya hay datos de ${nombreMes(mes)}: al guardar se reemplazan.`);
     prev.hidden = !partes.length;
     prev.innerHTML = partes.map(esc).join("<br>");
@@ -2473,9 +2523,8 @@ body{margin:0}[hidden]{display:none!important}
     try { llExcel = await leerExcel(f); } catch (e) { $("ll-up-prev").hidden = true; $("ll-up-msg").textContent = e.message || "No se pudo leer el Excel."; return; }
     vistaPrevia(); pintarMapaAuto();
   });
-  $("ll-up-img").addEventListener("change", () => { const f = $("ll-up-img").files[0]; if (f && /COMPARATIV/i.test(f.name)) $("ll-up-comp").checked = true; else if (f) { const m = mesDeArchivo(f.name); if (m && !llExcel) $("ll-up-mes").value = m; } vistaPrevia(); });
+  $("ll-up-img").addEventListener("change", () => { const f = $("ll-up-img").files[0]; if (f) { const m = mesDeArchivo(f.name); if (m && !llExcel) $("ll-up-mes").value = m; } vistaPrevia(); });
   $("ll-up-mes").addEventListener("change", () => { vistaPrevia(); pintarMapaAuto(); });
-  $("ll-up-comp").addEventListener("change", vistaPrevia);
   function comprimirImagen(file) {
     return new Promise((ok, no) => {
       const img = new Image(), u = URL.createObjectURL(file);
@@ -2495,7 +2544,7 @@ body{margin:0}[hidden]{display:none!important}
     msg.className = "msg-err"; msg.textContent = "";
     if (!mes) { msg.textContent = "Elige el mes."; return; }
     if (!llExcel && !img) { msg.textContent = "Elige el Excel, el mapa o los dos."; return; }
-    const propio = img && !$("ll-up-comp").checked;   // mapa hecho aparte para este mes: reemplaza al automático
+    const propio = !!img;   // mapa hecho aparte para este mes: reemplaza al automático
     if (llExcel && !propio && !(llAuto && llAuto.mes === mes)) { await pintarMapaAuto(); if (!llAuto) return; }
     const auto = llExcel && !propio ? llAuto : null;
     btn.disabled = true; btn.textContent = "Guardando…";
@@ -2515,18 +2564,15 @@ body{margin:0}[hidden]{display:none!important}
         delete mapasDrive[mes]; hecho.push(`mapa de ${nombreMes(mes)}`);
       }
       if (img) {
-        const clave = $("ll-up-comp").checked ? "comparativo" : mes;
-        const j = await api("subirMapa", { mes: clave, imagen: await comprimirImagen(img) });
+        const j = await api("subirMapa", { mes, imagen: await comprimirImagen(img) });
         if (!j.ok) throw new Error(j.error);
-        delete mapasDrive[clave];
-        hecho.push(clave === "comparativo" ? "mapa comparativo" : `mapa de ${nombreMes(mes)}`);
+        delete mapasDrive[mes]; hecho.push(`mapa de ${nombreMes(mes)}`);
       }
-      const verMes = img && $("ll-up-comp").checked && !llExcel ? "todos" : mes;
       msg.className = "msg-ok"; msg.textContent = `Guardado en el Drive: ${hecho.join(" y ")}.`;
       $("f-ll").reset(); llExcel = null; pintarMapaAuto(); $("ll-up-prev").hidden = true;
-      await lluvias(true);
+      llCompRev++; await lluvias(true);
       await onShow.lluvia();                       // reconstruye la lista de meses
-      $("ll-mes").value = verMes; await onShow.lluvia();   // y muestra lo que se acaba de subir
+      $("ll-mes").value = mes; await onShow.lluvia();   // y muestra lo que se acaba de subir
     } catch (err) {
       msg.textContent = (hecho.length ? `Se guardó: ${hecho.join(" y ")}. ` : "") + "No se guardó lo demás: " + (err.message || "sin conexión.");
     } finally { btn.disabled = false; btn.textContent = "Guardar en el Drive"; }
