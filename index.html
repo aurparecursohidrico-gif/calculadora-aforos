@@ -422,6 +422,9 @@ button.kpi { font: inherit; color: inherit; text-align: left; border: 0; cursor:
 .robl ol { margin: 0; padding: 0 14px 4px 34px; display: flex; flex-direction: column; gap: 6px; font-size: .86rem; line-height: 1.4; }
 .robl .racc { padding: 8px 12px 12px; }
 .rcard.vencida { border-left-color: var(--point); }
+.rcard.anterior { border-left-color: var(--muted); }
+.rcard.anterior > summary .rest, .rcard.anterior > .rbody > .rvig { background: color-mix(in srgb, var(--muted) 16%, transparent); color: var(--ink-2); }
+.rcard .rant-l { padding: 0 10px 10px; display: grid; gap: 10px; }
 .rcard .rsum { display: flex; align-items: center; gap: 12px; padding: 14px 14px 14px 12px; }
 .rcard .rsum .txt { flex: 1; min-width: 0; }
 .rcard .rsum .txt b { display: block; font-size: 1rem; line-height: 1.25; }
@@ -429,7 +432,7 @@ button.kpi { font: inherit; color: inherit; text-align: left; border: 0; cursor:
 .rcard summary { display: flex; align-items: center; gap: 12px; padding: 14px 14px 14px 12px; cursor: pointer; list-style: none; }
 .rcard summary::-webkit-details-marker { display: none; }
 .rcard summary::after { content: "›"; font-size: 1.5rem; line-height: 1; color: var(--muted); transition: transform .15s; }
-.rcard[open] summary::after { transform: rotate(90deg); }
+.rcard[open] > summary::after, .robl[open] > summary::after { transform: rotate(90deg); }
 .rcard summary .txt { flex: 1; min-width: 0; }
 .rcard summary .txt b { display: block; font-size: 1rem; line-height: 1.25; }
 .rcard summary .txt span { font-size: .8rem; color: var(--ink-2); }
@@ -745,6 +748,7 @@ body{margin:0}[hidden]{display:none!important}
   <form class="card solo-admin" id="f-re" hidden novalidate>
     <h2 id="re-tit">Agregar resolución</h2>
     <p class="note">Toma los datos de <b>dentro del documento</b> (sello con el número y la fecha), no del nombre del archivo.</p>
+    <p class="note" id="re-base" hidden></p>
     <div class="fields">
       <label class="f full">Predio / nombre en la app <input id="re-predio" type="text" maxlength="120" required></label>
       <label class="f full">Usuario / titular <input id="re-titular" type="text" maxlength="160"></label>
@@ -3027,16 +3031,26 @@ body{margin:0}[hidden]{display:none!important}
   const verOblig = () => !!ls.get("res-oblig", true);
   $("res-oblig").checked = verOblig();
   $("res-oblig").addEventListener("change", () => { ls.set("res-oblig", $("res-oblig").checked); pintarResoluciones(); });
-  function htmlRes(r) {
-    const e = estadoRes(r);
-    const vig = e.vidaUtil ? `Vigente mientras dure la vida útil del pozo<small>No vence a los 10 años</small>`
+  // Varias resoluciones del mismo usuario: las que se agregan con «Agregar nueva resolución de este usuario» llevan
+  // el id de la primera + «--» + un código. Manda la de fecha más reciente; las demás quedan dentro de ella como anteriores.
+  const raizRes = (id) => String(id).split("--")[0];
+  function gruposRes(lista) {
+    const m = new Map();
+    lista.forEach((r) => { const k = raizRes(r.id); if (!m.has(k)) m.set(k, []); m.get(k).push(r); });
+    return [...m.values()].map((g) => { const [act, ...ant] = g.slice().sort((a, b) => String(b.fecha).localeCompare(String(a.fecha))); return { act, ant }; });
+  }
+  // «act»: resolución actual del mismo usuario, cuando «r» es una anterior.
+  function htmlRes(r, act) {
+    const e = estadoRes(r), ant = act ? [] : r.ant || [];
+    const vig = act ? `Resolución anterior<small>La reemplazó la Res. ${esc(act.numero)}, del ${fdl(act.fecha)}</small>`
+      : e.vidaUtil ? `Vigente mientras dure la vida útil del pozo<small>No vence a los 10 años</small>`
       : e.est === "vencida"
       ? `Vencida desde el ${fdl(e.vence)}<small>Hace ${lapso(e.dias)}</small>`
       : `${EST_TXT[e.est]} hasta el ${fdl(e.vence)}<small>Le quedan ${lapso(e.dias)}</small>`;
     const dato = (t, v, cls = "") => v ? `<div class="${cls}"><dt>${t}</dt><dd>${v}</dd></div>` : "";
     const coords = (r.puntos && r.puntos.length) ? (r.puntos.length > 1 ? `<ul>${r.puntos.map((p) => `<li>${esc(p.txt)}</li>`).join("")}</ul>` : esc(r.puntos[0].txt)) : esc(r.coordTxt || "—");
-    return `<details class="rcard ${e.est}" id="res-${esc(r.id)}">
-      <summary><div class="txt"><b>${esc(r.predio)}</b><span>Res. ${esc(r.numero)}</span></div><span class="rest">${EST_TXT[e.est]}</span></summary>
+    return `<details class="rcard ${act ? "anterior" : e.est}" id="res-${esc(r.id)}">
+      <summary><div class="txt"><b>${act ? "Res. " + esc(r.numero) : esc(r.predio)}</b><span>${act ? `Del ${fdl(r.fecha)} · ${fmt(r.caudal, 2)} L/s` : "Res. " + esc(r.numero)}</span></div><span class="rest">${act ? "Anterior" : EST_TXT[e.est]}</span></summary>
       <div class="rbody">
         <div class="rvig">${vig}</div>
         <dl class="rdatos">
@@ -3064,7 +3078,12 @@ body{margin:0}[hidden]{display:none!important}
         <div class="racc solo-admin">
           <button class="btn" type="button" data-editar-res="${esc(r.id)}">Editar datos o cambiar PDF</button>
           <button class="btn" type="button" data-borrar-res="${esc(r.id)}">Eliminar</button>
+          ${act ? "" : `<button class="btn" type="button" data-otra-res="${esc(r.id)}">+ Agregar nueva resolución de este usuario</button>`}
         </div>
+        ${ant.length ? `<details class="robl rant" id="ant-${esc(raizRes(r.id))}">
+          <summary><span>Resoluciones anteriores · ${ant.length}</span></summary>
+          <div class="rant-l">${ant.map((x) => htmlRes(x, r)).join("")}</div>
+        </details>` : ""}
         ${r.actualizado ? `<p class="note solo-admin">Actualizada: ${esc(r.actualizado)}</p>` : ""}
       </div>
     </details>`;
@@ -3078,7 +3097,7 @@ body{margin:0}[hidden]{display:none!important}
     }
     // Si el resoluciones.json del Drive es de una versión anterior (sin "toma"), se usa esta clasificación.
     const DIRECTA = ["acuavalle", "macumba", "medios-2", "medios-5", "medios-5-santa-ines", "medios-reyes-alto", "medios-reyes-bajo", "res-372-2019", "res-667-2018"];
-    const conEst = R.lista.map((r) => Object.assign({ e: estadoRes(r) }, r, { toma: r.toma || (DIRECTA.includes(r.id) ? "directa" : "derivacion") }));
+    const conEst = gruposRes(R.lista).map(({ act: r, ant }) => Object.assign({ e: estadoRes(r) }, r, { ant, toma: r.toma || (DIRECTA.includes(r.id) ? "directa" : "derivacion") }));
     const n = { todas: conEst.length, vigente: 0, porvencer: 0, vencida: 0 };
     conEst.forEach((r) => n[r.e.est]++);
     $("res-fil").innerHTML = [["todas", "Todas"], ["vigente", "Vigentes"], ["porvencer", "Por vencer"], ["vencida", "Vencidas"]]
@@ -3091,7 +3110,7 @@ body{margin:0}[hidden]{display:none!important}
       .filter(([k]) => k === "todas" || nt[k]).map(([k, t]) => `<button type="button" data-res-toma="${k}" aria-pressed="${resToma === k}">${t}<b>${nt[k]}</b></button>`).join("") : "";
     const q = normRes($("res-q").value.trim());
     const ver = conEst.filter((r) => (resFiltro === "todas" || r.e.est === resFiltro) && (resToma === "todas" || r.toma === resToma) &&
-      (!q || normRes([r.predio, r.titular, r.numero, (r.captacion || []).join(" ")].join(" ")).includes(q)))
+      (!q || normRes([r, ...r.ant].map((x) => [x.predio, x.titular, x.numero, (x.captacion || []).join(" ")].join(" ")).join(" ")).includes(q)))
       .sort((a, b) => a.predio.localeCompare(b.predio, "es"));
     const abiertos = new Set([...lista.querySelectorAll("details[open]")].map((d) => d.id));
     const grupos = [["derivacion", "Derivación"], ["directa", "Toma directa del río"], ["pozo", "Pozo (aguas subterráneas)"]]
@@ -3099,11 +3118,11 @@ body{margin:0}[hidden]{display:none!important}
     const sinTipo = ver.filter((r) => !["derivacion", "directa", "pozo"].includes(r.toma));
     const noReg = resFiltro === "todas" && resToma === "todas" ? tomasNoReg.filter((x) => !q || normRes(x.predio).includes(q)) : [];
     lista.innerHTML = (!ver.length && !noReg.length) ? `<div class="card"><p class="empty">Ninguna resolución coincide con la búsqueda.</p></div>`
-      : grupos.map((g) => `<h2 class="sec-tit">${g.t} · ${g.items.length}</h2>` + g.items.map(htmlRes).join("")).join("") + sinTipo.map(htmlRes).join("") +
+      : grupos.map((g) => `<h2 class="sec-tit">${g.t} · ${g.items.length}</h2>` + g.items.map((r) => htmlRes(r)).join("")).join("") + sinTipo.map((r) => htmlRes(r)).join("") +
         (noReg.length ? `<h2 class="sec-tit">Tomas no regularizadas · ${noReg.length}</h2>` + noReg.map((x) =>
           `<div class="rcard porvencer"><div class="rsum"><div class="txt"><b>${esc(x.predio)}</b><span>Sin resolución CVC${x.q !== "" && x.q !== undefined && x.q !== null ? ` · ${fmt(+x.q, 2)} L/s según la capa del mapa` : ""}</span></div><span class="rest">No regularizada</span></div></div>`).join("") : "");
     abiertos.forEach((id) => { const d = document.getElementById(id); if (d) d.open = true; });
-    $("res-note").textContent = `${R.lista.length} resoluciones en el Drive de AURPA.`;
+    $("res-note").textContent = `${R.lista.length} resoluciones en el Drive de AURPA${R.lista.length > conEst.length ? ` (${R.lista.length - conEst.length} anterior${R.lista.length - conEst.length > 1 ? "es" : ""})` : ""}.`;
   }
   // Tomas sin resolución (campo «legal» en la capa de captaciones del mapa)
   let tomasNoReg = [];
@@ -3120,7 +3139,7 @@ body{margin:0}[hidden]{display:none!important}
     if (!resCache) return;
     if (resBuscar) {   // se llegó desde un punto de captación del mapa
       const orig = resBuscar, nom = normRes(resBuscar); resBuscar = null;
-      const hall = resCache.lista.filter((r) => (r.captacion || []).some((c) => normRes(c) === nom));
+      const hall = gruposRes(resCache.lista).filter((g) => [g.act, ...g.ant].some((r) => (r.captacion || []).some((c) => normRes(c) === nom))).map((g) => g.act);
       if (!hall.length) { $("res-note").textContent = `No hay resolución cargada para «${orig}».`; $("res-note").scrollIntoView({ block: "center" }); return; }
       resFiltro = "todas"; resToma = "todas"; $("res-q").value = ""; pintarResoluciones();
       document.querySelectorAll(".rcard[open]").forEach((d) => (d.open = false));
@@ -3359,7 +3378,7 @@ body{margin:0}[hidden]{display:none!important}
   // El PDF se convierte en imágenes por página aquí mismo (pdf.js) y se sube página por página al Drive.
   const PDF_JS = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js";
   const PDF_WORKER = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
-  let reEditando = null;
+  let reEditando = null, reBase = null;   // reBase: resolución del mismo usuario a la que se le agrega otra
   const slug = (s) => normRes(s).replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "resolucion";
   async function capsDelMapa() {
     try {
@@ -3369,11 +3388,12 @@ body{margin:0}[hidden]{display:none!important}
     } catch (e) {}
   }
   const coordsDe = (r) => r.puntos && r.puntos.length ? r.puntos.map((p) => p.txt).join("\n") : (r.coordTxt || "");
-  function abrirFormRes(r) {
-    reEditando = r || null;
+  function abrirFormRes(r, base) {
+    reEditando = r || null; reBase = r ? null : base || null;
     const f = $("f-re"); f.reset(); f.hidden = false;
     $("re-msg").textContent = ""; $("re-ok").textContent = "";
-    $("re-tit").textContent = r ? `Editar: ${r.predio}` : "Agregar resolución";
+    $("re-tit").textContent = r ? `Editar: ${r.predio}` : reBase ? `Nueva resolución de ${reBase.predio}` : "Agregar resolución";
+    $("re-base").hidden = !reBase;
     $("re-pdf-lbl").textContent = r ? `Cambiar el PDF (opcional; hoy tiene ${r.paginas} páginas)` : "Documento PDF de la resolución";
     if (r) {
       const v = { predio: r.predio, titular: r.titular, numero: r.numero, fecha: r.fecha, caudal: String(r.caudal).replace(".", ","),
@@ -3382,12 +3402,16 @@ body{margin:0}[hidden]{display:none!important}
         oblig: (r.obligaciones || []).join("\n"), obligart: r.obligArt, obligpag: r.obligPag };
       Object.keys(v).forEach((k) => { if (v[k] !== undefined && v[k] !== null) $("re-" + k).value = v[k]; });
       $("re-vidautil").checked = r.vigencia === "vidautil";
+    } else if (reBase) {   // solo lo que no cambia de una resolución a otra; el resto se toma del documento nuevo
+      const v = { predio: reBase.predio, titular: reBase.titular, toma: reBase.toma || "derivacion", uso: reBase.uso, fuente: reBase.fuente, cap: (reBase.captacion || []).join(", ") };
+      Object.keys(v).forEach((k) => { if (v[k]) $("re-" + k).value = v[k]; });
+      $("re-base").textContent = `La Res. ${reBase.numero} no se borra: la app muestra como actual la de fecha más reciente y guarda la otra en «Resoluciones anteriores».`;
     }
     capsDelMapa();
-    f.scrollIntoView({ block: "start" }); $("re-predio").focus();
+    f.scrollIntoView({ block: "start" }); $(reBase ? "re-numero" : "re-predio").focus();
   }
   $("re-nueva").addEventListener("click", () => abrirFormRes(null));
-  $("re-cancel").addEventListener("click", () => { $("f-re").hidden = true; reEditando = null; });
+  $("re-cancel").addEventListener("click", () => { $("f-re").hidden = true; reEditando = reBase = null; });
   async function pdfAPaginas(file, avance) {
     await cargarScript(PDF_JS);
     window.pdfjsLib.GlobalWorkerOptions.workerSrc = PDF_WORKER;
@@ -3417,7 +3441,8 @@ body{margin:0}[hidden]{display:none!important}
     if (!(resuelve >= 1)) { msg.textContent = "Escribe la página donde está el Resuelve."; return; }
     if (!r && !file) { msg.textContent = "Elige el PDF de la resolución."; return; }
     if (file && file.size > 80 * 1024 * 1024) { msg.textContent = "El PDF es muy pesado (más de 80 MB)."; return; }
-    let id = r ? r.id : slug(val("predio") + "-" + val("numero"));
+    if (!r && reBase && resCache && resCache.lista.some((x) => raizRes(x.id) === raizRes(reBase.id) && normRes(x.numero) === normRes(val("numero")))) { msg.textContent = "Este usuario ya tiene una resolución con ese número. Para cambiarla usa «Editar datos o cambiar PDF»."; return; }
+    let id = r ? r.id : reBase ? raizRes(reBase.id) + "--" + Date.now().toString(36) : slug(val("predio") + "-" + val("numero"));
     if (!r && resCache && resCache.lista.some((x) => x.id === id)) id = (id + "-" + Date.now().toString(36)).slice(0, 60);
     const coord = val("coord");
     const res = { id, predio: val("predio"), titular: val("titular"), numero: val("numero"), fecha: val("fecha"), caudal,
@@ -3448,20 +3473,23 @@ body{margin:0}[hidden]{display:none!important}
       avance("Guardando los datos…");
       const j = await api("guardarResolucion", { res });
       if (!j || !j.ok) throw new Error((j && j.error) || "No se pudo guardar.");
-      $("f-re").hidden = true; reEditando = null;
+      $("f-re").hidden = true; reEditando = reBase = null;
       resCache = null; await onShow.res();
       $("res-note").textContent = `Resolución «${res.predio}» guardada en el Drive.`;
-      const d = document.getElementById("res-" + id); if (d) { d.open = true; d.scrollIntoView({ block: "start" }); }
+      const d = document.getElementById("res-" + id); if (d) { for (let p = d; p; p = p.parentElement.closest("details")) p.open = true; d.scrollIntoView({ block: "start" }); }
     } catch (err) { msg.textContent = err.message || "Sin conexión."; ok.textContent = ""; }
     finally { btn.disabled = false; $("re-cancel").disabled = false; }
   });
   document.addEventListener("click", async (e) => {
     const ed = e.target.closest("[data-editar-res]");
     if (ed && resCache) { const r = resCache.lista.find((x) => x.id === ed.dataset.editarRes); if (r) abrirFormRes(r); return; }
+    const ot = e.target.closest("[data-otra-res]");
+    if (ot && resCache) { const r = resCache.lista.find((x) => x.id === ot.dataset.otraRes); if (r) abrirFormRes(null, r); return; }
     const bo = e.target.closest("[data-borrar-res]");
     if (bo && resCache) {
       const r = resCache.lista.find((x) => x.id === bo.dataset.borrarRes); if (!r) return;
-      if (!confirm(`¿Eliminar la resolución de «${r.predio}» (${r.numero})?\n\nSus páginas quedan en la papelera del Drive por 30 días.`)) return;
+      const g = gruposRes(resCache.lista).find((x) => x.act.id === r.id), queda = g && g.ant[0];
+      if (!confirm(`¿Eliminar la resolución de «${r.predio}» (${r.numero})?${queda ? `\n\nPasará a mostrarse como actual la anterior: Res. ${queda.numero}.` : ""}\n\nSus páginas quedan en la papelera del Drive por 30 días.`)) return;
       bo.disabled = true;
       try {
         const j = await api("eliminarResolucion", { id: r.id }); if (!j.ok) throw new Error(j.error);
