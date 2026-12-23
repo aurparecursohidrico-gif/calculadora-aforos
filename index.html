@@ -452,6 +452,9 @@ button.kpi { font: inherit; color: inherit; text-align: left; border: 0; cursor:
 .dir-con { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .dir-con li { display: flex; flex-direction: column; padding: 8px 10px; border-radius: 10px; background: var(--brand-soft); }
 .dir-con li b { font-size: .92rem; }
+#f-du, #f-re { scroll-margin-top: 84px; }
+.du-c { display: grid; grid-template-columns: 1fr; gap: 8px; padding: 10px; border: 1px solid var(--line); border-radius: 10px; margin-bottom: 10px; }
+@media (min-width: 640px) { .du-c { grid-template-columns: 1fr 1.4fr auto; align-items: end; } }
 .dir-con a { font-size: .86rem; color: var(--brand); word-break: break-all; }
 .rdatos dt { font-size: .72rem; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
 .rdatos dd { margin: 2px 0 0; font-weight: 600; overflow-wrap: anywhere; }
@@ -803,13 +806,30 @@ body{margin:0}[hidden]{display:none!important}
   <div class="card">
     <input class="res-buscar" id="dir-q" type="search" placeholder="Buscar propietario, predio, contacto o correo" aria-label="Buscar en el directorio" autocomplete="off">
     <div class="dir-tot" id="dir-tot"></div>
-    <div class="racc"><button class="btn" type="button" id="dir-copiar">Copiar correos de la lista</button></div>
+    <div class="racc"><button class="btn" type="button" id="dir-copiar">Copiar correos de la lista</button><button class="btn solo-admin" type="button" id="du-nuevo">+ Agregar usuario</button></div>
     <p class="note" id="dir-note">Información privada de AURPA: solo la ven administradores y usuarios.</p>
   </div>
+  <form class="card solo-admin" id="f-du" hidden novalidate>
+    <h2 id="du-tit">Editar usuario</h2>
+    <div class="fields">
+      <label class="f full">Propietario / razón social <input id="du-prop" type="text" maxlength="400" autocomplete="off"></label>
+      <label class="f">Nombre del predio <input id="du-predio" type="text" maxlength="200" autocomplete="off"></label>
+      <label class="f">Caudal concesionado <span class="unit">L/s</span><input id="du-q" type="text" inputmode="decimal" autocomplete="off"></label>
+    </div>
+    <p class="f" style="font-weight:700;margin:14px 0 8px">Contactos</p>
+    <div id="du-cons"></div>
+    <button class="btn" type="button" id="du-mas">+ Agregar contacto</button>
+    <div class="racc" style="margin-top:14px">
+      <button class="btn primary" type="submit" id="du-btn">Guardar cambios</button>
+      <button class="btn" type="button" id="du-cancel">Cancelar</button>
+    </div>
+    <p class="msg-err" id="du-msg" role="alert"></p>
+  </form>
+  <p class="msg-ok" id="du-ok" role="status"></p>
   <div id="dir-list"></div>
   <form class="card solo-admin" id="f-dir" novalidate>
     <h2>Actualizar directorio</h2>
-    <p class="note">Solo administradores. Sube el Excel «Directorio de Usuarios Zona Plana AURPA» (columnas Propietario / Razón social, Nombre del predio, Caudal concesionado, Nombre y Correo electrónico). Reemplaza el directorio que había.</p>
+    <p class="note">Solo administradores. Sube el Excel «Directorio de Usuarios Zona Plana AURPA» (columnas Propietario / Razón social, Nombre del predio, Caudal concesionado, Nombre y Correo electrónico). Reemplaza todo el directorio, incluidos los cambios hechos a mano en la app. Para corregir un nombre o un correo no hace falta el Excel: usa «Editar» en la tarjeta del usuario.</p>
     <label class="f full">Excel del directorio (.xlsx) <input id="dir-xls" type="file" accept=".xlsx,.xls"></label>
     <div class="warn" id="dir-prev" hidden></div>
     <button class="btn primary" id="dir-btn" type="submit">Guardar en el Drive</button>
@@ -3177,19 +3197,26 @@ body{margin:0}[hidden]{display:none!important}
           <div><dt>Contactos</dt><dd>${u.contactos.length}</dd></div>
         </dl>
         <ul class="dir-con">${u.contactos.map((c) => `<li><b>${esc(c.nombre || "—")}</b>${c.correos.map((m) => `<a href="mailto:${esc(m)}">${esc(m)}</a>`).join("")}</li>`).join("")}</ul>
+        <div class="racc solo-admin">
+          <button class="btn" type="button" data-du-editar="${i}">Editar nombres y correos</button>
+          <button class="btn" type="button" data-du-borrar="${i}">Eliminar</button>
+        </div>
       </div></details>`;
     }).join("");
-    const extra = [D.version, D.actualizadoExcel ? "Actualizado el " + D.actualizadoExcel : "", D.subido ? "Subido a la app: " + D.subido : ""].filter(Boolean).join(" · ");
+    const extra = [D.version, D.actualizadoExcel ? "Actualizado el " + D.actualizadoExcel : "", D.subido ? "Último cambio en la app: " + D.subido : ""].filter(Boolean).join(" · ");
     $("dir-note").textContent = "Información privada de AURPA: solo la ven administradores y usuarios." + (extra ? " " + extra + "." : "");
+  }
+  async function leerDir() {
+    const j = await api("directorio");
+    if (!j || !j.ok) throw new Error((j && j.error) || "No se pudo leer el directorio.");
+    return { usuarios: (j.usuarios || []).map((u) => Object.assign({ contactos: [] }, u, { contactos: (u.contactos || []).map((c) => ({ nombre: c.nombre || "", correos: c.correos || correosDe(c.correo) })) })),
+      version: j.version || "", actualizadoExcel: j.actualizadoExcel || "", subido: j.subido || "" };
   }
   onShow.dir = async () => {
     if (PREVIEW) { $("dir-list").innerHTML = `<div class="card"><p class="empty">El directorio se ve con sesión iniciada en el link de la app (GitHub).</p></div>`; return; }
     if (!dirCache) $("dir-list").innerHTML = `<div class="card"><p class="empty">Cargando el directorio del Drive…</p></div>`;
     try {
-      const j = await api("directorio");
-      if (!j || !j.ok) throw new Error((j && j.error) || "No se pudo leer el directorio.");
-      dirCache = { usuarios: (j.usuarios || []).map((u) => Object.assign({ contactos: [] }, u, { contactos: (u.contactos || []).map((c) => ({ nombre: c.nombre || "", correos: c.correos || correosDe(c.correo) })) })),
-        version: j.version || "", actualizadoExcel: j.actualizadoExcel || "", subido: j.subido || "" };
+      dirCache = await leerDir();
     } catch (e) {
       if (!dirCache) { $("dir-list").innerHTML = `<div class="card"><p class="empty">${esc(navigator.onLine ? e.message : "Sin conexión: el directorio se consulta en línea.")}</p></div>`; return; }
     }
@@ -3202,6 +3229,79 @@ body{margin:0}[hidden]{display:none!important}
     try { await navigator.clipboard.writeText(todos.join("; ")); $("dir-copiar").textContent = `Copiados ${todos.length} correos`; }
     catch (e) { prompt("Copia los correos:", todos.join("; ")); }
     setTimeout(() => ($("dir-copiar").textContent = "Copiar correos de la lista"), 2500);
+  });
+  // Editar el directorio a mano (solo administrador): se lee la última versión del Drive, se cambia solo ese usuario y se guarda.
+  let duOrig = null;   // usuario que se está editando (null = uno nuevo)
+  const claveDir = (u) => JSON.stringify([u.propietario || "", u.predio || "", u.caudal === undefined || u.caudal === "" ? null : u.caudal, u.contactos.map((c) => [c.nombre, c.correos])]);
+  function filaContacto(c) {
+    const d = document.createElement("div"); d.className = "du-c";
+    d.innerHTML = `<label class="f">Nombre <input type="text" data-n maxlength="120" autocomplete="off"></label>
+      <label class="f">Correo <span class="unit">(si son varios, separados por coma)</span><input type="text" data-m inputmode="email" autocapitalize="none" spellcheck="false" autocomplete="off"></label>
+      <button class="btn" type="button" data-du-quitar>Quitar</button>`;
+    d.querySelector("[data-n]").value = c ? c.nombre : ""; d.querySelector("[data-m]").value = c ? c.correos.join(", ") : "";
+    $("du-cons").append(d); return d;
+  }
+  function abrirFormDir(u) {
+    duOrig = u; $("f-du").reset(); $("du-cons").innerHTML = ""; $("du-msg").textContent = ""; $("du-ok").textContent = "";
+    $("du-tit").textContent = u ? `Editar: ${u.predio || u.propietario}` : "Agregar usuario";
+    if (u) {
+      $("du-prop").value = u.propietario || ""; $("du-predio").value = u.predio || "";
+      $("du-q").value = u.caudal === null || u.caudal === undefined || u.caudal === "" ? "" : String(u.caudal).replace(".", ",");
+      u.contactos.forEach(filaContacto);
+    }
+    if (!u || !u.contactos.length) filaContacto();
+    $("f-du").hidden = false; $("f-du").scrollIntoView({ block: "start" });
+  }
+  // cambio(lista) modifica la lista recién leída del Drive; así no se pisa lo que otra persona haya guardado mientras tanto.
+  async function cambiarDirectorio(cambio) {
+    const D = await leerDir();
+    cambio(D.usuarios);
+    const j = await api("subirDirectorio", { usuarios: D.usuarios, version: D.version, actualizadoExcel: D.actualizadoExcel });
+    if (!j || !j.ok) throw new Error((j && j.error) || "sin conexión.");
+    await onShow.dir();
+  }
+  function posDir(lista, u) {
+    const i = lista.findIndex((x) => claveDir(x) === claveDir(u));
+    if (i < 0) throw new Error("otra persona cambió este usuario mientras lo tenías abierto. Vuelve a entrar a esta pantalla e inténtalo otra vez.");
+    return i;
+  }
+  $("du-nuevo").addEventListener("click", () => { if (dirCache) abrirFormDir(null); });
+  $("du-cancel").addEventListener("click", () => { $("f-du").hidden = true; duOrig = null; });
+  $("du-mas").addEventListener("click", () => filaContacto().querySelector("input").focus());
+  $("du-cons").addEventListener("click", (e) => { const b = e.target.closest("[data-du-quitar]"); if (b) b.closest(".du-c").remove(); });
+  $("dir-list").addEventListener("click", async (e) => {
+    const ed = e.target.closest("[data-du-editar]"), bo = e.target.closest("[data-du-borrar]");
+    if (ed && dirCache) { abrirFormDir(dirCache.usuarios[+ed.dataset.duEditar]); return; }
+    if (!bo || !dirCache) return;
+    const u = dirCache.usuarios[+bo.dataset.duBorrar], nom = u.predio || u.propietario;
+    if (dirCache.usuarios.length < 2) { alert("No se puede eliminar el único usuario del directorio."); return; }
+    if (!confirm(`¿Eliminar a «${nom}» del directorio, con sus ${u.contactos.length} contacto(s)?\n\nNo se puede deshacer desde la app.`)) return;
+    bo.disabled = true; $("du-ok").textContent = "";
+    try { await cambiarDirectorio((l) => l.splice(posDir(l, u), 1)); $("f-du").hidden = true; duOrig = null; $("du-ok").textContent = `Se eliminó «${nom}» del directorio.`; }
+    catch (err) { alert("No se eliminó: " + (err.message || "sin conexión.")); bo.disabled = false; }
+  });
+  $("f-du").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const msg = $("du-msg"), btn = $("du-btn"), t = (id) => $(id).value.replace(/\s+/g, " ").trim(); msg.textContent = ""; $("du-ok").textContent = "";
+    const u = { propietario: t("du-prop"), predio: t("du-predio"), caudal: t("du-q") === "" ? null : num(t("du-q")), contactos: [] };
+    if (!u.propietario && !u.predio) { msg.textContent = "Escribe el propietario o el nombre del predio."; return; }
+    if (u.caudal !== null && !(isFinite(u.caudal) && u.caudal >= 0)) { msg.textContent = "El caudal debe ser un número en L/s, o quedar vacío."; return; }
+    for (const d of $("du-cons").querySelectorAll(".du-c")) {
+      const nombre = d.querySelector("[data-n]").value.replace(/\s+/g, " ").trim(), crudo = d.querySelector("[data-m]").value, correos = correosDe(crudo);
+      const malo = crudo.split(/[\s,;]+/).filter(Boolean).find((x) => !correos.includes(x));
+      if (malo) { msg.textContent = `Revisa este correo, no está bien escrito: ${malo}`; d.querySelector("[data-m]").focus(); return; }
+      if (correos.length > 5) { msg.textContent = `«${nombre || correos[0]}» tiene más de 5 correos. Repártelos en dos contactos.`; return; }
+      if (nombre || correos.length) u.contactos.push({ nombre, correos });
+    }
+    if (u.contactos.length > 40) { msg.textContent = "Son máximo 40 contactos por usuario."; return; }
+    const orig = duOrig;
+    btn.disabled = $("du-cancel").disabled = true; btn.textContent = "Guardando…";
+    try {
+      await cambiarDirectorio((l) => { if (orig) l[posDir(l, orig)] = u; else l.push(u); });
+      $("f-du").hidden = true; duOrig = null;
+      $("du-ok").textContent = `«${u.predio || u.propietario}» quedó guardado en el Drive.`; $("du-ok").scrollIntoView({ block: "center" });
+    } catch (err) { msg.textContent = "No se guardó: " + (err.message || "sin conexión."); }
+    finally { btn.disabled = $("du-cancel").disabled = false; btn.textContent = "Guardar cambios"; }
   });
   // Lee el Excel del directorio: una fila por contacto; propietario, predio y caudal van en celdas combinadas.
   let dirNuevo = null;
@@ -3579,7 +3679,7 @@ body{margin:0}[hidden]{display:none!important}
   });
   $("cu-salir").addEventListener("click", () => { ls.set(SES, null); olvidarResoluciones(); olvidarDatosLocales(); go("login"); prepararLogin(); });
   // Datos descargados (caudales y lista de sitios) de la sesión anterior: no deben quedar a la vista de otra persona.
-  function olvidarDatosLocales() { dirCache = null; dirVer = []; datos = null; ls.set(DKEY, null); sitios = []; ls.set(SKEY, []); mergeSitios(sitiosBase()); syncPickers(); }
+  function olvidarDatosLocales() { dirCache = null; dirVer = []; duOrig = null; $("f-du").hidden = true; $("f-du").reset(); $("du-cons").innerHTML = ""; $("du-ok").textContent = ""; datos = null; ls.set(DKEY, null); sitios = []; ls.set(SKEY, []); mergeSitios(sitiosBase()); syncPickers(); }
 
   // ---------- Inicio de sesión ----------
   async function prepararLogin() {
