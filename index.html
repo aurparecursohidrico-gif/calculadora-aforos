@@ -3023,8 +3023,8 @@ body{margin:0}[hidden]{display:none!important}
     }).finally(() => { resCargando = null; });
     return resCargando;
   }
-  // Obligaciones: plegables dentro de cada resolución, y solo si la persona activa «Mostrar las obligaciones».
-  const verOblig = () => !!ls.get("res-oblig", false);
+  // Obligaciones: plegables dentro de cada resolución, salvo que la persona apague «Mostrar las obligaciones».
+  const verOblig = () => !!ls.get("res-oblig", true);
   $("res-oblig").checked = verOblig();
   $("res-oblig").addEventListener("change", () => { ls.set("res-oblig", $("res-oblig").checked); pintarResoluciones(); });
   function htmlRes(r) {
