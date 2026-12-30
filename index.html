@@ -932,7 +932,16 @@ body{margin:0}[hidden]{display:none!important}
             <input type="radio" name="c-alt" id="c-alt-1" value="1" checked>
             <label for="c-alt-1">Una altura<small>una lectura por vertical</small></label>
             <input type="radio" name="c-alt" id="c-alt-2" value="2">
-            <label for="c-alt-2">Dos alturas<small>al 40 % y al 60 %</small></label>
+            <label for="c-alt-2">Dos alturas<small id="c-alt-2-t">al 40 % y al 60 %</small></label>
+          </div>
+          <div id="c-par-w" hidden>
+            <p class="f" style="margin:4px 0 8px;font-weight:700;font-size:.85rem;color:var(--muted)">¿A qué alturas? <span class="unit">(% desde el fondo)</span></p>
+            <div class="seg" role="radiogroup" aria-label="Alturas de las dos lecturas">
+              <input type="radio" name="c-par" id="c-par-40" value="40" checked>
+              <label for="c-par-40">40 % y 60 %</label>
+              <input type="radio" name="c-par" id="c-par-20" value="20">
+              <label for="c-par-20">20 % y 80 %<small>norma ISO 748</small></label>
+            </div>
           </div>
 
           <details class="fx" id="c-more">
@@ -981,7 +990,7 @@ body{margin:0}[hidden]{display:none!important}
             <div class="vin" id="vc-in">
               <label class="f">Profundidad <span class="unit">(cm)</span>
                 <input id="vc-d" type="text" autocomplete="off" inputmode="decimal" enterkeyhint="next" data-vf="d"></label>
-              <label class="f" id="vc-v4-w" hidden><span>Velocidad al 40 % <span class="unit">(m/s)</span></span><span class="vhint">Agrega el valor del molinete</span>
+              <label class="f" id="vc-v4-w" hidden><span><span id="vc-v4-lbl">Velocidad al 40 % </span><span class="unit">(m/s)</span></span><span class="vhint">Agrega el valor del molinete</span>
                 <input id="vc-v4" type="text" autocomplete="off" inputmode="decimal" enterkeyhint="next" data-vf="v4"></label>
               <label class="f"><span id="vc-v-lbl">Velocidad <span class="unit">(m/s)</span></span><span class="vhint">Agrega el valor del molinete</span>
                 <input id="vc-v" type="text" autocomplete="off" inputmode="decimal" enterkeyhint="next" data-vf="v"></label>
@@ -1003,7 +1012,7 @@ body{margin:0}[hidden]{display:none!important}
               <div class="tablewrap">
                 <table id="c-table">
                   <thead><tr>
-                    <th>#</th><th>Distancia<br>(cm)</th><th>Prof.<br>(cm)</th><th class="v4col">Vel. 40 %<br>(m/s)</th><th id="c-th-v">Vel.<br>(m/s)</th>
+                    <th>#</th><th>Distancia<br>(cm)</th><th>Prof.<br>(cm)</th><th class="v4col" id="c-th-v4">Vel. 40 %<br>(m/s)</th><th id="c-th-v">Vel.<br>(m/s)</th>
                     <th class="dcol pcol">% altura</th><th class="dcol pcol">Altura lect. (cm)</th><th class="dcol">Faja b (m)</th><th class="dcol">Área (m²)</th>
                     <th>q<br>(L/s)</th>
                   </tr></thead>
@@ -1192,7 +1201,9 @@ body{margin:0}[hidden]{display:none!important}
   };
   const EJEMPLO = { rio: JSON.stringify([SECS.rio.d, SECS.rio.v]), canal: JSON.stringify([SECS.canal.d, SECS.canal.v]) };
   let tipo = "rio";
-  let alturas = 1;   // lecturas del molinete por vertical: 1 (una altura) o 2 (al 40 % y al 60 %)
+  let alturas = 1;   // lecturas del molinete por vertical: 1 (una altura) o 2 (al 40 % y al 60 %, o al 20 % y al 80 %)
+  let bajo = 40;     // con dos alturas: % de la lectura de abajo (40 o 20); la de arriba es 100 − bajo
+  const parTxt = () => `${bajo} % y ${100 - bajo} %`;
   let cart = SECS.rio;
   let curV = 0, curStep = 1;   // vertical que se está llenando y paso del molinete (1 Sección, 2 Verticales, 3 Resultado)
   const HEAD_IDS = ["c-sitio", "c-fecha", "c-hi", "c-hf", "c-pct", "c-mi", "c-mf"];
@@ -1206,6 +1217,7 @@ body{margin:0}[hidden]{display:none!important}
         // ISO 748: una lectura va al 60 % desde la superficie = 0.4 desde el fondo. Antes el valor inicial era 0.6: se corrige una sola vez.
         if (!s.iso && num($("c-pct").value) === 0.6) $("c-pct").value = "0.4";
         if (s.alt === 2) alturas = 2;
+        if (s.bajo === 20) bajo = 20;
         if (s.tipo === "canal" || s.tipo === "rio") tipo = s.tipo;
         if (s.detail) $("c-detail").checked = true;
       } else {
@@ -1220,6 +1232,7 @@ body{margin:0}[hidden]{display:none!important}
     cart = SECS[tipo];
     $("c-tipo-" + tipo).checked = true;
     $("c-alt-" + alturas).checked = true;
+    $("c-par-" + bajo).checked = true;
     aplicarAlturas();
     $("c-esp").value = cart.esp; $("c-n").value = cart.n;
     $("c-table").classList.toggle("detail", $("c-detail").checked);
@@ -1228,7 +1241,7 @@ body{margin:0}[hidden]{display:none!important}
     cart.esp = $("c-esp").value; cart.n = $("c-n").value;
     try {
       const h = {}; HEAD_IDS.forEach((id) => (h[id] = $(id).value));
-      localStorage.setItem(STORE, JSON.stringify({ iso: 1, h, tipo, alt: alturas, secs: SECS, detail: $("c-detail").checked }));
+      localStorage.setItem(STORE, JSON.stringify({ iso: 1, h, tipo, alt: alturas, bajo, secs: SECS, detail: $("c-detail").checked }));
     } catch (e) {}
   }
   document.querySelectorAll('input[name="c-tipo"]').forEach((r) => r.addEventListener("change", () => {
@@ -1244,13 +1257,21 @@ body{margin:0}[hidden]{display:none!important}
     $("c-table").classList.toggle("dos", dos);
     $("vc-in").classList.toggle("dos", dos);
     $("vc-v4-w").hidden = !dos;
+    $("c-par-w").hidden = !dos;
+    $("c-alt-2-t").textContent = `al ${bajo} % y al ${100 - bajo} %`;
+    $("vc-v4-lbl").textContent = `Velocidad al ${bajo} % `;
+    $("c-th-v4").innerHTML = `Vel. ${bajo} %<br>(m/s)`;
     $("vc-p-w").hidden = dos;
     $("c-pct-w").hidden = dos;
-    $("vc-v-lbl").innerHTML = dos ? 'Velocidad al 60 % <span class="unit">(m/s)</span>' : 'Velocidad <span class="unit">(m/s)</span>';
-    $("c-th-v").innerHTML = dos ? "Vel. 60 %<br>(m/s)" : "Vel.<br>(m/s)";
+    $("vc-v-lbl").innerHTML = dos ? `Velocidad al ${100 - bajo} % <span class="unit">(m/s)</span>` : 'Velocidad <span class="unit">(m/s)</span>';
+    $("c-th-v").innerHTML = dos ? `Vel. ${100 - bajo} %<br>(m/s)` : "Vel.<br>(m/s)";
   }
   document.querySelectorAll('input[name="c-alt"]').forEach((r) => r.addEventListener("change", () => {
     alturas = +r.value === 2 ? 2 : 1;
+    aplicarAlturas(); renderCartRows(); compute();
+  }));
+  document.querySelectorAll('input[name="c-par"]').forEach((r) => r.addEventListener("change", () => {
+    bajo = +r.value === 20 ? 20 : 40;
     aplicarAlturas(); renderCartRows(); compute();
   }));
 
@@ -1269,7 +1290,7 @@ body{margin:0}[hidden]{display:none!important}
         <td class="no">${k + 1}</td>
         <td class="num" id="c-L-${k}"></td>
         <td><input type="text" autocomplete="off" inputmode="decimal" enterkeyhint="next" step="any" id="c-d-${k}" data-k="${k}" data-f="d" value="${esc(d)}" aria-label="Profundidad vertical ${k + 1}"></td>
-        <td class="v4col"><input type="text" autocomplete="off" inputmode="decimal" enterkeyhint="next" step="any" id="c-v4-${k}" data-k="${k}" data-f="v4" value="${esc(v4)}" aria-label="Velocidad al 40 % vertical ${k + 1}"></td>
+        <td class="v4col"><input type="text" autocomplete="off" inputmode="decimal" enterkeyhint="next" step="any" id="c-v4-${k}" data-k="${k}" data-f="v4" value="${esc(v4)}" aria-label="Velocidad al ${bajo} % vertical ${k + 1}"></td>
         <td><input type="text" autocomplete="off" inputmode="decimal" enterkeyhint="next" step="any" id="c-v-${k}" data-k="${k}" data-f="v" value="${esc(v)}" aria-label="Velocidad vertical ${k + 1}"></td>
         <td class="dcol pcol"><input type="text" autocomplete="off" inputmode="decimal" enterkeyhint="next" step="any" id="c-p-${k}" data-k="${k}" data-f="p" value="${esc(p)}" aria-label="Porcentaje de altura vertical ${k + 1}"></td>
         <td class="num dcol pcol" id="c-h-${k}"></td>
@@ -1312,7 +1333,7 @@ body{margin:0}[hidden]{display:none!important}
     const pctDef = num($("c-pct").value);
     // Altura a la que va el molinete en esta vertical, en cm desde el fondo (para dictársela a quien está aforando).
     const dv = num((cart.d || [])[curV]), pv = num((cart.p || [])[curV]), dos = alturas === 2;
-    const pcts = dos ? [0.4, 0.6] : [isFinite(pv) ? pv : pctDef];
+    const pcts = dos ? [bajo / 100, 1 - bajo / 100] : [isFinite(pv) ? pv : pctDef];
     $("vc-alt").innerHTML = !(dv > 0) ? (dv === 0 ? "Profundidad 0: aquí no se pone el molinete." : "Escribe la profundidad y aquí sale la altura del molinete.")
       : pcts.some((x) => !(x > 0 && x < 1)) ? "Revisa el % de altura: se escribe entre 0 y 1 (ejemplo: 0.4)."
       : pcts.map((x) => `<div class="ln"><span>${dos ? `Molinete al ${fmt(x * 100, 1)} %` : "Altura del molinete"}</span><span><b>${fix(dv * x, 1)} cm</b> desde el fondo</span></div>`).join("")
@@ -1385,7 +1406,7 @@ body{margin:0}[hidden]{display:none!important}
       const wCm = canal ? ((k === 0 || k === nv - 1) ? b / 2 : b) : b;
       const d = num(cart.d[k]);
       const v6 = num(cart.v[k]), v4 = alturas === 2 ? num(cart.v4[k]) : NaN;
-      const v = alturas === 2 ? (v4 + v6) / 2 : v6;   // dos alturas: promedio de las lecturas al 40 % y al 60 %
+      const v = alturas === 2 ? (v4 + v6) / 2 : v6;   // dos alturas: promedio de las dos lecturas
       const pRaw = num(cart.p[k]), p = alturas === 2 ? NaN : (isFinite(pRaw) ? pRaw : pctDef);
       const h = p * d, bb = wCm / 100, A = (d / 100) * bb, q = v * A;
       rows.push({ Lk, d, p, h, v, v4, v6, bb, A, q });
@@ -1530,7 +1551,7 @@ body{margin:0}[hidden]{display:none!important}
       const steps = [
         tipo === "canal" ? `Canal: ${c.rows.length} verticales (paredes incluidas)` : `Río: ${c.rows.length} verticales (orilla L = 0 seca)`,
         `b = Espejo / N = ${fmt(c.L, 2)} / ${c.n} = ${fmt(c.b, 2)} cm = ${fmt(c.b / 100, 4)} m` + (tipo === "canal" ? ` · paredes: b/2 = ${fmt(c.b / 200, 4)} m` : ""),
-        ...(c.dos ? ["Dos alturas: v = (v al 40 % + v al 60 %) / 2 en cada vertical"] : []),
+        ...(c.dos ? [`Dos alturas: v = (v al ${bajo} % + v al ${100 - bajo} %) / 2 en cada vertical`] : []),
         `Área total A = Σ (d × b) = ${fmt(c.sa, 4)} m²`,
         `Q = Σ (v × A) = ${fmt(c.sq, 5)} m³/s`,
         `Velocidad media = Q / A = ${fmt(c.vm, 4)} m/s`,
@@ -1705,11 +1726,11 @@ body{margin:0}[hidden]{display:none!important}
       ["Tipo de sección:", tipo === "canal" ? "Canal (paredes medidas)" : "Río (orillas en cero)"],
       ["Hora inicio:", $("c-hi").value, "", "Hora fin:", $("c-hf").value],
       ["Espejo L (cm):", T(c.L, 2), "", "No. intervalos:", c.n],
-      ["Ancho intervalos (cm):", T(c.b, 2), "", c.dos ? "Lecturas por vertical:" : "% altura (defecto):", c.dos ? "Dos alturas (40 % y 60 %)" : T(c.pctDef, 2)],
+      ["Ancho intervalos (cm):", T(c.b, 2), "", c.dos ? "Lecturas por vertical:" : "% altura (defecto):", c.dos ? `Dos alturas (${parTxt()})` : T(c.pctDef, 2)],
       ["Lectura de mira inicial (cm):", $("c-mi").value, "", "Lectura de mira final (cm):", $("c-mf").value],
       [],
       ...(c.dos ? [
-        ["No.", "Distancia L (cm)", "Prof. total d (cm)", "Vel. al 40 % (m/s)", "Vel. al 60 % (m/s)", "Vel. media (m/s)", "Ancho faja b (m)", "Área faja (m²)", "Caudal faja q (m³/s)"],
+        ["No.", "Distancia L (cm)", "Prof. total d (cm)", `Vel. al ${bajo} % (m/s)`, `Vel. al ${100 - bajo} % (m/s)`, "Vel. media (m/s)", "Ancho faja b (m)", "Área faja (m²)", "Caudal faja q (m³/s)"],
         ...c.rows.map((r, k) => [k + 1, T(r.Lk, 2), T(r.d, 2), T(r.v4, 4), T(r.v6, 4), T(r.v, 4), T(r.bb, 3), T(r.A, 4), T(r.q, 5)]),
       ] : [
         ["No.", "Distancia L (cm)", "Prof. total d (cm)", "% altura (desde fondo)", "Altura lectura (cm)", "Vel (m/s)", "Ancho faja b (m)", "Área faja (m²)", "Caudal faja q (m³/s)"],
@@ -1877,11 +1898,11 @@ body{margin:0}[hidden]{display:none!important}
       p.mira_ini = $("c-mi").value.trim(); p.mira_fin = $("c-mf").value.trim();
       p.info = [["Sitio de medición", p.sitio], ["Fecha", p.fecha], ["Hora inicio", $("c-hi").value], ["Hora fin", $("c-hf").value],
         ["Tipo de sección", tipo === "canal" ? "Canal (paredes medidas)" : "Río (orillas en cero)"], ["Espejo L (cm)", c.L], ["No. intervalos", c.n],
-        ["Ancho intervalos (cm)", c.b], c.dos ? ["Lecturas por vertical", "Dos alturas (40 % y 60 %), se usa el promedio"] : ["% altura (defecto)", c.pctDef], ["Lectura de mira inicial (cm)", $("c-mi").value], ["Lectura de mira final (cm)", $("c-mf").value],
+        ["Ancho intervalos (cm)", c.b], c.dos ? ["Lecturas por vertical", `Dos alturas (${parTxt()}), se usa el promedio`] : ["% altura (defecto)", c.pctDef], ["Lectura de mira inicial (cm)", $("c-mi").value], ["Lectura de mira final (cm)", $("c-mf").value],
         ["Área total (m²)", c.sa], ["Velocidad media (m/s)", c.vm]];
       const R = (n, d) => (isFinite(n) ? Number(n.toFixed(d)) : "");
       p.tabla = c.dos
-        ? { encabezados: ["No.", "Distancia L (cm)", "Prof. total d (cm)", "Vel. al 40 % (m/s)", "Vel. al 60 % (m/s)", "Vel. media (m/s)", "Ancho faja b (m)", "Área faja (m²)", "Caudal faja q (m³/s)"],
+        ? { encabezados: ["No.", "Distancia L (cm)", "Prof. total d (cm)", `Vel. al ${bajo} % (m/s)`, `Vel. al ${100 - bajo} % (m/s)`, "Vel. media (m/s)", "Ancho faja b (m)", "Área faja (m²)", "Caudal faja q (m³/s)"],
             filas: c.rows.map((x, k) => [k + 1, R(x.Lk, 2), R(x.d, 2), R(x.v4, 4), R(x.v6, 4), R(x.v, 4), R(x.bb, 3), R(x.A, 4), R(x.q, 5)]) }
         : { encabezados: ["No.", "Distancia L (cm)", "Prof. total d (cm)", "% altura (desde fondo)", "Altura lectura (cm)", "Vel (m/s)", "Ancho faja b (m)", "Área faja (m²)", "Caudal faja q (m³/s)"],
             filas: c.rows.map((x, k) => [k + 1, R(x.Lk, 2), R(x.d, 2), R(x.p, 2), R(x.h, 2), R(x.v, 4), R(x.bb, 3), R(x.A, 4), R(x.q, 5)]) };
