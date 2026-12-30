@@ -246,6 +246,9 @@ details.fx.flat { border-top: 0; padding-top: 0; }
 #c-table .v4col { display: none; }
 #c-table.dos .v4col { display: table-cell; }
 #c-table.dos .pcol { display: none !important; }
+.valt { margin: 0; padding: 10px 14px; border-radius: 12px; background: var(--surface); color: var(--muted); font-size: .88rem; display: grid; gap: 6px; }
+.valt b { color: var(--ink); font-size: 1.3rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.valt .ln { display: flex; align-items: baseline; justify-content: space-between; gap: 4px 12px; flex-wrap: wrap; }
 .vpct { display: inline-flex; align-items: center; gap: 6px; font-size: .8rem; }
 .vpct input { width: 70px; min-height: 36px; padding: 6px 8px; text-align: center; background: var(--surface); }
 .vnav { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
@@ -509,6 +512,7 @@ button.kpi { font: inherit; color: inherit; text-align: left; border: 0; cursor:
 
 /* Lo que cada rol ve */
 body:not(.es-admin) .solo-admin { display: none !important; }
+body:not(.es-admin):not(.edita-dir) .solo-dir { display: none !important; }
 body:not(.puede-guardar) .solo-guarda { display: none !important; }
 body.puede-guardar .solo-noguarda { display: none !important; }
 body.rol-zonaalta .no-zonaalta { display: none !important; }
@@ -806,10 +810,10 @@ body{margin:0}[hidden]{display:none!important}
   <div class="card">
     <input class="res-buscar" id="dir-q" type="search" placeholder="Buscar propietario, predio, contacto o correo" aria-label="Buscar en el directorio" autocomplete="off">
     <div class="dir-tot" id="dir-tot"></div>
-    <div class="racc"><button class="btn" type="button" id="dir-copiar">Copiar correos de la lista</button><button class="btn solo-admin" type="button" id="du-nuevo">+ Agregar usuario</button></div>
+    <div class="racc"><button class="btn" type="button" id="dir-copiar">Copiar correos de la lista</button><button class="btn solo-dir" type="button" id="du-nuevo">+ Agregar usuario</button></div>
     <p class="note" id="dir-note">Información privada de AURPA: solo la ven administradores y usuarios.</p>
   </div>
-  <form class="card solo-admin" id="f-du" hidden novalidate>
+  <form class="card solo-dir" id="f-du" hidden novalidate>
     <h2 id="du-tit">Editar usuario</h2>
     <div class="fields">
       <label class="f full">Propietario / razón social <input id="du-prop" type="text" maxlength="400" autocomplete="off"></label>
@@ -942,7 +946,7 @@ body{margin:0}[hidden]{display:none!important}
                 <label class="f">Fecha
                   <input id="c-fecha" type="date" value="2026-09-08"></label>
                 <label class="f" id="c-pct-w">% altura <span class="unit">(desde el fondo)</span>
-                  <input id="c-pct" type="text" autocomplete="off" inputmode="decimal" step="any" value="0.6"></label>
+                  <input id="c-pct" type="text" autocomplete="off" inputmode="decimal" step="any" value="0.4"></label>
                 <label class="f">Hora inicio
                   <input id="c-hi" type="time"></label>
                 <label class="f">Hora fin
@@ -973,6 +977,7 @@ body{margin:0}[hidden]{display:none!important}
               <span class="vn" id="vc-title">Vertical 1</span>
               <span class="vl" id="vc-l"></span>
             </div>
+            <div class="valt" id="vc-alt" aria-live="polite"></div>
             <div class="vin" id="vc-in">
               <label class="f">Profundidad <span class="unit">(cm)</span>
                 <input id="vc-d" type="text" autocomplete="off" inputmode="decimal" enterkeyhint="next" data-vf="d"></label>
@@ -1185,6 +1190,7 @@ body{margin:0}[hidden]{display:none!important}
     rio: { esp: "520", n: "10", d: [16, 34, 49, 44, 47, 48, 39, 45, 57, 54], v: [0.0002, 0.014, 0.0352, 0.0188, 0.1034, 0.11, 0.1105, 0.1385, 0.1409, 0.055], p: [] },
     canal: { esp: "120", n: "6", d: [45, 46, 46, 47, 46, 46, 45], v: [0.18, 0.32, 0.40, 0.42, 0.39, 0.31, 0.17], p: [] },
   };
+  const EJEMPLO = { rio: JSON.stringify([SECS.rio.d, SECS.rio.v]), canal: JSON.stringify([SECS.canal.d, SECS.canal.v]) };
   let tipo = "rio";
   let alturas = 1;   // lecturas del molinete por vertical: 1 (una altura) o 2 (al 40 % y al 60 %)
   let cart = SECS.rio;
@@ -1197,6 +1203,8 @@ body{margin:0}[hidden]{display:none!important}
       if (s) {
         HEAD_IDS.forEach((id) => { if (s.h && s.h[id] !== undefined) $(id).value = s.h[id]; });
         ["rio", "canal"].forEach((t) => { if (s.secs && s.secs[t]) SECS[t] = Object.assign({ d: [], v: [], p: [], v4: [] }, s.secs[t]); });
+        // ISO 748: una lectura va al 60 % desde la superficie = 0.4 desde el fondo. Antes el valor inicial era 0.6: se corrige una sola vez.
+        if (!s.iso && num($("c-pct").value) === 0.6) $("c-pct").value = "0.4";
         if (s.alt === 2) alturas = 2;
         if (s.tipo === "canal" || s.tipo === "rio") tipo = s.tipo;
         if (s.detail) $("c-detail").checked = true;
@@ -1220,7 +1228,7 @@ body{margin:0}[hidden]{display:none!important}
     cart.esp = $("c-esp").value; cart.n = $("c-n").value;
     try {
       const h = {}; HEAD_IDS.forEach((id) => (h[id] = $(id).value));
-      localStorage.setItem(STORE, JSON.stringify({ h, tipo, alt: alturas, secs: SECS, detail: $("c-detail").checked }));
+      localStorage.setItem(STORE, JSON.stringify({ iso: 1, h, tipo, alt: alturas, secs: SECS, detail: $("c-detail").checked }));
     } catch (e) {}
   }
   document.querySelectorAll('input[name="c-tipo"]').forEach((r) => r.addEventListener("change", () => {
@@ -1302,6 +1310,13 @@ body{margin:0}[hidden]{display:none!important}
     const r = lastCart && lastCart.rows ? lastCart.rows[curV] : null;
     $("vc-q").textContent = r && isFinite(r.q) ? `q = ${fix(r.q * 1000, 2)} L/s` : "q = —";
     const pctDef = num($("c-pct").value);
+    // Altura a la que va el molinete en esta vertical, en cm desde el fondo (para dictársela a quien está aforando).
+    const dv = num((cart.d || [])[curV]), pv = num((cart.p || [])[curV]), dos = alturas === 2;
+    const pcts = dos ? [0.4, 0.6] : [isFinite(pv) ? pv : pctDef];
+    $("vc-alt").innerHTML = !(dv > 0) ? (dv === 0 ? "Profundidad 0: aquí no se pone el molinete." : "Escribe la profundidad y aquí sale la altura del molinete.")
+      : pcts.some((x) => !(x > 0 && x < 1)) ? "Revisa el % de altura: se escribe entre 0 y 1 (ejemplo: 0.4)."
+      : pcts.map((x) => `<div class="ln"><span>${dos ? `Molinete al ${fmt(x * 100, 1)} %` : "Altura del molinete"}</span><span><b>${fix(dv * x, 1)} cm</b> desde el fondo</span></div>`).join("")
+        + (dos ? "" : `<span>Es lo mismo que ${fix(dv * (1 - pcts[0]), 1)} cm desde la superficie (${fmt((1 - pcts[0]) * 100, 1)} % de la profundidad).</span>`);
     $("vc-p").placeholder = isFinite(pctDef) ? String(pctDef) : "";
     $("vc-prev").disabled = curV === 0;
     $("vc-next").textContent = curV === nv - 1 ? "Ver resultado →" : "Siguiente →";
@@ -1479,7 +1494,7 @@ body{margin:0}[hidden]{display:none!important}
     }
     function read() { return [...box.querySelectorAll("input")].map((i) => i.value); }
     render(values);
-    return { values: () => read().map(num).filter((n) => isFinite(n)) };
+    return { values: () => read().map(num).filter((n) => isFinite(n)), vaciar: () => render(["", "", ""]) };
   }
   const volT = chipList("vol-t", [4.2, 4.5, 4.3]);
   const flT = chipList("fl-t", [12.4, 13.1, 12.8]);
@@ -1706,17 +1721,34 @@ body{margin:0}[hidden]{display:none!important}
     copy(lines.map((l) => l.join("\t")).join("\n"), "Tabla copiada. Pégala en Excel con Ctrl+V.");
   });
 
+  // Deja en blanco las casillas del método actual para el próximo aforo.
+  function vaciarOtros(m) {
+    ({ vol: ["vol-v"], flot: ["fl-L", "fl-B"], vert: ["vt-h", "vt-L"], par: ["par-ha", "par-hb"] }[m] || []).forEach((id) => ($(id).value = ""));
+    if (m === "vol") volT.vaciar();
+    if (m === "flot") { flT.vaciar(); flH.vaciar(); }
+    if (m === "vert") ["vt-ang", "vt-cd"].forEach((id) => ($(id).value = $(id).defaultValue));   // constantes del vertedero
+  }
+  function limpiarAforo() {
+    if (current === "sec") {
+      ["c-sitio", "c-hi", "c-hf", "c-mi", "c-mf", "c-esp", "c-n"].forEach((id) => ($(id).value = ""));
+      $("c-fecha").value = nowParts().fecha; $("c-pct").value = $("c-pct").defaultValue;
+      const vacia = () => ({ esp: "", n: "", d: [], v: [], p: [], v4: [] });
+      ["rio", "canal"].forEach((k) => { if (k === tipo || JSON.stringify([SECS[k].d, SECS[k].v]) === EJEMPLO[k]) SECS[k] = vacia(); });   // la otra sección solo si aún trae el ejemplo
+      cart = SECS[tipo]; curV = 0;
+      renderCartRows();
+    } else {
+      vaciarOtros(current); $("s-predio").value = ""; ls.set("aforo-predio", ""); fechaHoraAhora(true);
+      ls.set("aforo-limpios", [...new Set(ls.get("aforo-limpios", []).concat(current))]);   // al volver a abrir no reaparece el ejemplo
+    }
+    $("s-resp").value = ""; ls.set("aforo-resp", "");
+    syncPickers(); showDest(); compute();
+  }
   let armed = false;
   $("clear").addEventListener("click", () => {
     const b = $("clear");
-    if (!armed) { armed = true; b.textContent = "Toca otra vez para borrar la cartera"; setTimeout(() => { armed = false; b.textContent = "Nuevo aforo"; }, 3000); return; }
+    if (!armed) { armed = true; b.textContent = "Toca otra vez para borrar los datos"; setTimeout(() => { armed = false; b.textContent = "Nuevo aforo"; }, 3000); return; }
     armed = false; b.textContent = "Nuevo aforo";
-    ["c-sitio", "c-hi", "c-hf", "c-mi", "c-mf"].forEach((id) => ($(id).value = ""));
-    $("c-fecha").value = new Date().toISOString().slice(0, 10);
-    cart.d = []; cart.v = []; cart.p = []; cart.v4 = [];
-    curV = 0;
-    syncPickers();
-    renderCartRows(); showDest(); setStep(1);
+    limpiarAforo(); $("s-msg").innerHTML = pendingMsg().trim(); setStep(1);
   });
 
   // =========================================================
@@ -1887,12 +1919,16 @@ body{margin:0}[hidden]{display:none!important}
   async function flush() {
     if (!DRIVE_URL || !navigator.onLine || !token() || !["admin", "usuario", "zonaalta", "zonaplana"].includes((sesionActual() || {}).rol)) return;
     let q = ls.get(QKEY, []); if (!q.length) return;
-    const left = [];
-    for (const p of q) { try { await send(p); } catch (e) { if (!e.fatal) left.push(p); } }
-    ls.set(QKEY, left);
-    if (left.length < q.length) $("s-msg").innerHTML = `Se enviaron ${q.length - left.length} aforo(s) pendiente(s).` + pendingMsg();
+    // Las casillas ya se borraron: un aforo solo sale de la cola cuando el Drive confirma que lo guardó.
+    const enviados = new Set(); let error = "";
+    for (const p of q) { try { await send(p); enviados.add(p.id); } catch (e) { if (e.fatal) error = e.message; } }
+    ls.set(QKEY, ls.get(QKEY, []).filter((p) => !enviados.has(p.id)));
+    if (enviados.size || error) $("s-msg").innerHTML = (enviados.size ? `Se enviaron ${enviados.size} aforo(s) pendiente(s).` : "") + (error ? ` No se pudo enviar: ${esc(error)}` : "") + pendingMsg();
   }
 
+  const otroAforo = () => (current === "sec" ? ' <button class="btn" type="button" data-go="1" style="margin-top:10px">Empezar otro aforo →</button>' : "");
+  // Al llenar el aforo siguiente se quita el aviso de «Guardado», para no confundirlo con el anterior.
+  ["input", "change"].forEach((ev) => $("inputs").addEventListener(ev, () => { $("s-msg").innerHTML = pendingMsg().trim(); }));
   $("s-save").addEventListener("click", async () => {
     const btn = $("s-save"), msg = $("s-msg");
     if (!DRIVE_URL) { msg.textContent = "Falta conectar la calculadora con el Drive de AURPA."; return; }
@@ -1915,16 +1951,16 @@ body{margin:0}[hidden]{display:none!important}
     btn.disabled = true; btn.textContent = "Guardando…"; msg.textContent = "";
     try {
       const j = await send(p);
-      fechaHoraAhora(true);   // el próximo aforo arranca con la fecha y hora actuales
-      msg.innerHTML = `Guardado en la carpeta <a href="${esc(j.carpeta)}" target="_blank" rel="noopener">${esc(j.nombre || p.predio)}</a>.` + pendingMsg();
-      mergeSitios([p.predio]); syncPickers();
+      mergeSitios([p.predio]); limpiarAforo();
+      msg.innerHTML = `Guardado en la carpeta <a href="${esc(j.carpeta)}" target="_blank" rel="noopener">${esc(j.nombre || p.predio)}</a>: <strong>${fix(p.q_ls, 2)} L/s</strong>. Las casillas quedaron limpias.` + pendingMsg() + otroAforo();
     } catch (e) {
       if (e.fatal) { msg.textContent = "No se guardó: " + e.message; }
       else {
         const q = ls.get(QKEY, []); q.push(p); ls.set(QKEY, q);
-        mergeSitios([p.predio]); syncPickers();
+        if (!ls.get(QKEY, []).some((x) => x.id === p.id)) { msg.textContent = "No se pudo enviar ni guardar en este dispositivo. No cierres la app: los datos siguen en las casillas; intenta de nuevo."; return; }
+        mergeSitios([p.predio]); limpiarAforo();
         msg.innerHTML = (token() ? "Sin conexión. El aforo quedó guardado en este dispositivo y se enviará solo cuando haya señal."
-          : "Tu sesión venció. El aforo quedó guardado en este dispositivo y se enviará cuando vuelvas a iniciar sesión.") + pendingMsg();
+          : "Tu sesión venció. El aforo quedó guardado en este dispositivo y se enviará cuando vuelvas a iniciar sesión.") + " Las casillas quedaron limpias." + pendingMsg() + otroAforo();
       }
     } finally { btn.disabled = false; btn.textContent = "Guardar en Drive de AURPA"; }
   });
@@ -1979,6 +2015,7 @@ body{margin:0}[hidden]{display:none!important}
   });
 
   loadCart();
+  ls.get("aforo-limpios", []).forEach(vaciarOtros);
   syncPickers();
   cargarSitios();
   renderCartRows();
@@ -3197,9 +3234,9 @@ body{margin:0}[hidden]{display:none!important}
           <div><dt>Contactos</dt><dd>${u.contactos.length}</dd></div>
         </dl>
         <ul class="dir-con">${u.contactos.map((c) => `<li><b>${esc(c.nombre || "—")}</b>${c.correos.map((m) => `<a href="mailto:${esc(m)}">${esc(m)}</a>`).join("")}</li>`).join("")}</ul>
-        <div class="racc solo-admin">
+        <div class="racc solo-dir">
           <button class="btn" type="button" data-du-editar="${i}">Editar nombres y correos</button>
-          <button class="btn" type="button" data-du-borrar="${i}">Eliminar</button>
+          <button class="btn solo-admin" type="button" data-du-borrar="${i}">Eliminar</button>
         </div>
       </div></details>`;
     }).join("");
@@ -3209,6 +3246,7 @@ body{margin:0}[hidden]{display:none!important}
   async function leerDir() {
     const j = await api("directorio");
     if (!j || !j.ok) throw new Error((j && j.error) || "No se pudo leer el directorio.");
+    document.body.classList.toggle("edita-dir", !!j.puedeEditar);   // usuario con la casilla «Puede editar el directorio»
     return { usuarios: (j.usuarios || []).map((u) => Object.assign({ contactos: [] }, u, { contactos: (u.contactos || []).map((c) => ({ nombre: c.nombre || "", correos: c.correos || correosDe(c.correo) })) })),
       version: j.version || "", actualizadoExcel: j.actualizadoExcel || "", subido: j.subido || "" };
   }
@@ -3230,7 +3268,7 @@ body{margin:0}[hidden]{display:none!important}
     catch (e) { prompt("Copia los correos:", todos.join("; ")); }
     setTimeout(() => ($("dir-copiar").textContent = "Copiar correos de la lista"), 2500);
   });
-  // Editar el directorio a mano (solo administrador): se lee la última versión del Drive, se cambia solo ese usuario y se guarda.
+  // Editar el directorio a mano (administrador o usuario con permiso; eliminar, solo administrador): se lee la última versión del Drive, se cambia solo ese usuario y se guarda.
   let duOrig = null;   // usuario que se está editando (null = uno nuevo)
   const claveDir = (u) => JSON.stringify([u.propietario || "", u.predio || "", u.caudal === undefined || u.caudal === "" ? null : u.caudal, u.contactos.map((c) => [c.nombre, c.correos])]);
   function filaContacto(c) {
@@ -3608,7 +3646,7 @@ body{margin:0}[hidden]{display:none!important}
       const yo = (sesionActual() || {}).usuario;
       $("us-list").innerHTML = j.usuarios.map((u) => `<div class="urow" data-u="${esc(u.usuario)}">
         <div class="txt"><b>${esc(u.nombre)}<span class="badge">${ROL_TXT[u.rol] || "Usuario"}</span>${u.activo ? "" : '<span class="badge off">Desactivado</span>'}</b><span>${esc(u.usuario)}</span></div>
-        ${u.usuario === yo ? '<span class="note">(tú)</span>' : `<select class="us-rolsel" aria-label="Rol de ${esc(u.nombre)}">${["usuario", "otros", "zonaalta", "zonaplana", "admin"].map((r) => `<option value="${r}"${(u.rol || "usuario") === r ? " selected" : ""}>${ROL_TXT[r]}</option>`).join("")}</select>${(u.rol || "usuario") === "usuario" ? `<label class="us-graf"><input type="checkbox" data-canal${u.canal ? " checked" : ""}> Puede editar dimensiones del canal</label>` : ""}<button class="btn" type="button" data-accion="clave">Nueva contraseña</button><button class="btn" type="button" data-accion="${u.activo ? "off" : "on"}">${u.activo ? "Desactivar" : "Activar"}</button><button class="btn us-borrar" type="button" data-accion="borrar">Eliminar</button>`}
+        ${u.usuario === yo ? '<span class="note">(tú)</span>' : `<select class="us-rolsel" aria-label="Rol de ${esc(u.nombre)}">${["usuario", "otros", "zonaalta", "zonaplana", "admin"].map((r) => `<option value="${r}"${(u.rol || "usuario") === r ? " selected" : ""}>${ROL_TXT[r]}</option>`).join("")}</select>${(u.rol || "usuario") === "usuario" ? `<label class="us-graf"><input type="checkbox" data-canal${u.canal ? " checked" : ""}> Puede editar dimensiones del canal</label><label class="us-graf"><input type="checkbox" data-perm-dir${u.directorio ? " checked" : ""}${typeof u.directorio === "boolean" ? "" : " disabled"}> Puede editar el directorio de la zona plana${typeof u.directorio === "boolean" ? "" : " (falta actualizar el Apps Script)"}</label>` : ""}<button class="btn" type="button" data-accion="clave">Nueva contraseña</button><button class="btn" type="button" data-accion="${u.activo ? "off" : "on"}">${u.activo ? "Desactivar" : "Activar"}</button><button class="btn us-borrar" type="button" data-accion="borrar">Eliminar</button>`}
       </div>`).join("");
     } catch (e) { $("us-list").innerHTML = ""; $("us-msg").textContent = e.message || "Sin conexión."; }
   };
@@ -3634,10 +3672,10 @@ body{margin:0}[hidden]{display:none!important}
     catch (err) { $("us-msg").textContent = err.message || "Sin conexión."; b.disabled = false; }
   });
   $("us-list").addEventListener("change", async (e) => {
-    const g = e.target.closest("[data-canal]");
+    const g = e.target.closest("[data-canal], [data-perm-dir]");
     if (g) {
       const u = g.closest("[data-u]").dataset.u; g.disabled = true; $("us-msg").textContent = "";
-      const campo = { canal: g.checked };
+      const campo = g.hasAttribute("data-perm-dir") ? { directorio: g.checked } : { canal: g.checked };
       try { const j = await api("estadoUsuario", Object.assign({ usuario: u }, campo)); if (!j.ok) throw new Error(j.error); }
       catch (err) { g.checked = !g.checked; $("us-msg").textContent = err.message || "Sin conexión."; }
       finally { g.disabled = false; }
@@ -3679,7 +3717,7 @@ body{margin:0}[hidden]{display:none!important}
   });
   $("cu-salir").addEventListener("click", () => { ls.set(SES, null); olvidarResoluciones(); olvidarDatosLocales(); go("login"); prepararLogin(); });
   // Datos descargados (caudales y lista de sitios) de la sesión anterior: no deben quedar a la vista de otra persona.
-  function olvidarDatosLocales() { dirCache = null; dirVer = []; duOrig = null; $("f-du").hidden = true; $("f-du").reset(); $("du-cons").innerHTML = ""; $("du-ok").textContent = ""; datos = null; ls.set(DKEY, null); sitios = []; ls.set(SKEY, []); mergeSitios(sitiosBase()); syncPickers(); }
+  function olvidarDatosLocales() { document.body.classList.remove("edita-dir"); dirCache = null; dirVer = []; duOrig = null; $("f-du").hidden = true; $("f-du").reset(); $("du-cons").innerHTML = ""; $("du-ok").textContent = ""; datos = null; ls.set(DKEY, null); sitios = []; ls.set(SKEY, []); mergeSitios(sitiosBase()); syncPickers(); }
 
   // ---------- Inicio de sesión ----------
   async function prepararLogin() {

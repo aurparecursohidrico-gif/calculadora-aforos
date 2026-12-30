@@ -71,8 +71,8 @@ function doPost(e) {
     // Directorio de usuarios de la zona plana: datos de contacto privados, solo administradores y usuarios.
     if (accion === 'directorio' || accion === 'subirDirectorio') {
       if (ses.rol !== 'admin' && ses.rol !== 'usuario') return responder({ ok: false, error: 'Tu usuario no tiene acceso al directorio de usuarios.' });
-      if (accion === 'directorio') return responder(leerDirectorio());
-      if (ses.rol !== 'admin') return responder({ ok: false, error: 'Solo un administrador puede actualizar el directorio.' });
+      if (accion === 'directorio') return responder(leerDirectorio(ses));
+      if (!puedeEditarDirectorio(ses)) return responder({ ok: false, error: 'Tu usuario no puede editar el directorio.' });
       return responder(subirDirectorio(ses, a));
     }
     if (accion === 'guardar' && ses.rol === 'otros') return responder({ ok: false, error: 'Tu usuario no puede guardar aforos en el Drive.' });
@@ -168,10 +168,11 @@ function hojaUsuarios() {
 function filasUsuarios() {
   var sh = hojaUsuarios(), n = sh.getLastRow() - 1;
   if (n < 1) return [];
-  return sh.getRange(2, 1, n, 10).getValues().map(function (r, i) {
+  return sh.getRange(2, 1, n, 11).getValues().map(function (r, i) {
     return { fila: i + 2, usuario: String(r[0]), nombre: String(r[1]), rol: String(r[2]), activo: r[3] === true || String(r[3]).toUpperCase() === 'SI', sal: String(r[4]), huella: String(r[5]),
       grafica: r[8] === true || String(r[8]).toUpperCase() === 'SI',
-      canal: r[9] === true || String(r[9]).toUpperCase() === 'SI' };
+      canal: r[9] === true || String(r[9]).toUpperCase() === 'SI',
+      directorio: r[10] === true || String(r[10]).toUpperCase() === 'SI' };
   });
 }
 function hayUsuarios() { return filasUsuarios().length > 0; }
@@ -248,7 +249,7 @@ function crearUsuario(a) {
   return { ok: true };
 }
 function listarUsuarios() {
-  return filasUsuarios().map(function (x) { return { usuario: x.usuario, nombre: x.nombre, rol: x.rol, activo: x.activo, grafica: x.grafica, canal: x.canal }; });
+  return filasUsuarios().map(function (x) { return { usuario: x.usuario, nombre: x.nombre, rol: x.rol, activo: x.activo, grafica: x.grafica, canal: x.canal, directorio: x.directorio }; });
 }
 function estadoUsuario(ses, a) {
   var u = String(a.usuario || '').toLowerCase();
@@ -270,6 +271,10 @@ function estadoUsuario(ses, a) {
   if (typeof a.canal === 'boolean') {   // ¿puede editar las dimensiones del canal Derivación 2?
     if (!sh.getRange(1, 10).getValue()) sh.getRange(1, 10).setValue('Edita canal').setFontWeight('bold');
     sh.getRange(usr.fila, 10).setValue(a.canal ? 'SI' : 'NO');
+  }
+  if (typeof a.directorio === 'boolean') {   // ¿puede editar el directorio de la zona plana?
+    if (!sh.getRange(1, 11).getValue()) sh.getRange(1, 11).setValue('Edita directorio').setFontWeight('bold');
+    sh.getRange(usr.fila, 11).setValue(a.directorio ? 'SI' : 'NO');
   }
   return { ok: true };
 }
@@ -625,11 +630,17 @@ function archivoDirectorio() {
   while (it.hasNext()) { var f = it.next(); if (!f.isTrashed() && (!mejor || f.getLastUpdated() > mejor.getLastUpdated())) mejor = f; }
   return mejor;
 }
-function leerDirectorio() {
-  var f = archivoDirectorio();
-  if (!f) return { ok: true, usuarios: [], falta: true };
+// Lo editan los administradores y los usuarios con «Edita directorio» = SI en la hoja de usuarios (estos no pueden eliminar).
+function puedeEditarDirectorio(ses) {
+  if (ses.rol === 'admin') return true;
+  var u = filasUsuarios().filter(function (x) { return x.usuario === ses.usuario; })[0];
+  return !!(u && u.directorio && u.rol === 'usuario');
+}
+function leerDirectorio(ses) {
+  var f = archivoDirectorio(), puede = puedeEditarDirectorio(ses);
+  if (!f) return { ok: true, usuarios: [], falta: true, puedeEditar: puede };
   var j = JSON.parse(f.getBlob().getDataAsString('UTF-8'));
-  return { ok: true, usuarios: j.usuarios || [], version: j.version || '', actualizadoExcel: j.actualizadoExcel || '', subido: j.subido || '' };
+  return { ok: true, usuarios: j.usuarios || [], version: j.version || '', actualizadoExcel: j.actualizadoExcel || '', subido: j.subido || '', puedeEditar: puede };
 }
 function subirDirectorio(ses, a) {
   var txt = function (v, n) { return limpiar(v, n); };
@@ -649,6 +660,10 @@ function subirDirectorio(ses, a) {
   var lock = LockService.getScriptLock(); lock.waitLock(20000);
   try {
     var f = archivoDirectorio(), t = JSON.stringify(j);
+    if (ses.rol !== 'admin') {
+      var antes = f ? (JSON.parse(f.getBlob().getDataAsString('UTF-8')).usuarios || []).length : 0;
+      if (!antes || us.length < antes) return { ok: false, error: 'Solo un administrador puede eliminar usuarios del directorio o cargarlo por primera vez.' };
+    }
     if (f) f.setContent(t); else carpetaRaiz().createFile(ARCHIVO_DIR, t, 'application/json');
   } finally { lock.releaseLock(); }
   return { ok: true, usuarios: us.length };
